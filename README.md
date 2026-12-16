@@ -14,14 +14,14 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 - **Password dimenticata?** si riapre con la **chiave di recupero** (30 caratteri, mostrata una sola volta alla creazione).
 - **Icone dei siti**: scaricate dal sito stesso (solo HTTPS, solo indirizzi pubblici) e salvate cifrate dentro l'archivio. Si disattivano nelle Impostazioni.
 - Tema chiaro e scuro (segue il sistema), in italiano, accessibile con TalkBack.
-- Nessuna analisi d'uso. Rete solo per le icone e per cercare aggiornamenti su GitHub.
+- Nessuna analisi d'uso. Rete solo per le icone e per cercare aggiornamenti su GitHub (a ogni apertura, con notifica se c'è una versione nuova; si disattiva nelle Impostazioni).
 
 ## Installazione
 1. Scarica `Cassaforte-X.Y.Z.apk` dalla [pagina delle release](https://github.com/Cesa028/cassaforte-android/releases) e controlla l'impronta SHA-256 riportata accanto al file.
 2. Aprilo dal telefono e consenti l'installazione da questa fonte quando Android lo chiede.
 3. Per portare l'archivio dal PC: copia `cassaforte.vault` sul telefono, poi *Importa l'archivio dal PC* (o Impostazioni › Archivio › Importa).
 
-Aggiornamenti: *Impostazioni › Informazioni › Cerca aggiornamenti* controlla le release, scarica l'APK, verifica HTTPS, nome file atteso e SHA-256, poi passa il file all'installer di Android (che accetta solo APK firmati con la stessa chiave).
+Aggiornamenti (come su Windows): a ogni apertura l'app controlla le release su GitHub (al massimo una volta ogni 5 minuti) e, se c'è una versione nuova, mostra un avviso e una **notifica**; toccandola si apre *Informazioni*, dove *Scarica e installa* scarica l'APK, verifica HTTPS, nome file atteso e SHA-256, poi passa il file all'installer di Android (che accetta solo APK firmati con la stessa chiave).
 
 ## Compatibilità con il desktop
 Formato 2: JSON `{format, app, wraps:{master, recovery}, nonce, data}`. Chiave dati casuale da 256 bit avvolta con AES-256-GCM da una chiave derivata con scrypt (N=2^16, r=8, p=1, sale da 16 byte) dalla master password e dalla chiave di recupero; dati cifrati con AES-256-GCM. I test aprono archivi creati dal vero `vault.py` del desktop e viceversa, e confrontano le voci campo per campo. Le carte sono voci con `kind: "card"`, `accounts: []` e un oggetto `card` `{type, bank, number, holder, expiry, cvc, key6, pin}` (`type`: `credit`, `debit` o `bancomat`); le voci senza `kind` sono password. I campi sconosciuti scritti da versioni future vengono conservati, anche dentro `card`.

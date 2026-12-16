@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import it.cesa028.cassaforte.AppModel
+import it.cesa028.cassaforte.data.UpdateNotifier
 import it.cesa028.cassaforte.Screen
 
 interface FileActions {
@@ -121,7 +122,24 @@ fun SettingsScreen(model: AppModel, activity: FragmentActivity?, files: FileActi
             Panel {
                 SwitchRow("Icone dei siti", icons, supporting = "Si scaricano dal sito stesso e restano cifrate nell'archivio.") { icons = it; p.showIcons = it; if (it) model.refreshIcons() }
                 Divider()
-                SwitchRow("Cerca aggiornamenti all'apertura", updates, supporting = "Un controllo al giorno su GitHub, senza inviare dati.") { updates = it; p.checkUpdates = it }
+                SwitchRow("Cerca aggiornamenti all'apertura", updates,
+                    supporting = "A ogni apertura controlla su GitHub, senza inviare dati. Se c'è una versione nuova ricevi una notifica.") {
+                    updates = it; p.checkUpdates = it
+                    if (!it) cancelUpdateNotice(model) else { p.lastUpdateCheck = 0; model.maybeCheckUpdates() }
+                }
+                if (updates && activity != null) {
+                    val notifOk = remember(resumes) { UpdateNotifier.allowed(activity) }
+                    if (!notifOk) {
+                        Divider()
+                        ActionRow("Notifiche disattivate", "Per ricevere l'avviso degli aggiornamenti, attivale nelle impostazioni di Android.") {
+                            model.externalUiOpen = true
+                            runCatching {
+                                activity.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName))
+                            }.onFailure { model.externalUiOpen = false }
+                        }
+                    }
+                }
             }
 
             SectionLabel("Altro", Modifier.padding(start = 0.dp))
@@ -181,3 +199,5 @@ fun SettingsScreen(model: AppModel, activity: FragmentActivity?, files: FileActi
             }, confirmButton = {}, dismissButton = { TextButton({ dialog = null; newPw = ""; newPw2 = "" }, enabled = !model.busy) { Text("Annulla", color = T.accentText) } })
     }
 }
+
+private fun cancelUpdateNotice(model: AppModel) = UpdateNotifier.cancel(model.getApplication())

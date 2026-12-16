@@ -14,6 +14,7 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import it.cesa028.cassaforte.ui.CassaforteRoot
 import it.cesa028.cassaforte.ui.FileActions
+import it.cesa028.cassaforte.data.UpdateNotifier
 import it.cesa028.cassaforte.ui.spokenLabel
 import java.io.File
 import java.text.SimpleDateFormat
@@ -30,6 +31,12 @@ class MainActivity : FragmentActivity() {
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         model.externalUiOpen = false
         if (uri != null) model.exportVault(uri)
+    }
+
+    private val notifLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        model.externalUiOpen = false
+        model.prefs.notifAsked = true
+        if (granted) model.notifyPendingUpdate()
     }
 
     private val files = object : FileActions {
@@ -49,6 +56,29 @@ class MainActivity : FragmentActivity() {
             SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         setContent {
             CassaforteRoot(model, this, files, copy = { label, text -> copySecret(label, text) }, onInstall = { installApk(it) })
+            // permesso notifiche (Android 13+): chiesto una volta, dopo lo sblocco e dopo le finestre di benvenuto
+            val ready = model.askNotifications && model.phase == Phase.Unlocked && model.bioOffer == null && model.recoveryKeyToShow == null
+            androidx.compose.runtime.LaunchedEffect(ready) {
+                if (ready && android.os.Build.VERSION.SDK_INT >= 33) {
+                    model.askNotifications = false
+                    model.externalUiOpen = true
+                    notifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Notifica «È disponibile Cassaforte X» toccata. */
+    private fun handleIntent(i: Intent?) {
+        if (i?.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_UPDATE, false) == true) {
+            i.removeExtra(UpdateNotifier.EXTRA_OPEN_UPDATE)
+            model.openUpdate()
         }
     }
 

@@ -55,6 +55,13 @@ class Prefs(ctx: Context) {
     var bioAsked: Boolean
         get() = sp.getBoolean("bio_asked", false)
         set(v) = sp.edit().putBoolean("bio_asked", v).apply()
+    /** Ultima versione già notificata (la notifica suona una volta sola per versione). */
+    var notifiedVersion: String
+        get() = sp.getString("notified_version", "") ?: ""
+        set(v) = sp.edit().putString("notified_version", v).apply()
+    var notifAsked: Boolean
+        get() = sp.getBoolean("notif_asked", false)
+        set(v) = sp.edit().putBoolean("notif_asked", v).apply()
     var lastUpdateCheck: Long
         get() = sp.getLong("last_update_check", 0)
         set(v) = sp.edit().putLong("last_update_check", v).apply()

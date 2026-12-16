@@ -20,8 +20,8 @@ android {
         applicationId = "it.cesa028.cassaforte"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10100
-        versionName = "1.1.0"
+        versionCode = 10200
+        versionName = "1.2.0"
     }
 
     signingConfigs {

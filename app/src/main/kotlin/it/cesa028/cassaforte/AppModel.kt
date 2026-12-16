@@ -12,6 +12,7 @@ import it.cesa028.cassaforte.crypto.*
 import it.cesa028.cassaforte.data.BiometricVault
 import it.cesa028.cassaforte.data.ClipboardGuard
 import it.cesa028.cassaforte.data.Prefs
+import it.cesa028.cassaforte.data.UpdateNotifier
 import it.cesa028.cassaforte.data.readUpTo
 import it.cesa028.cassaforte.net.Favicons
 import it.cesa028.cassaforte.net.SiteUrl
@@ -72,6 +73,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private var backgroundSince = 0L
     private var failed = 0
     private var iconJob: Job? = null
+    private var updateJob: Job? = null
+    /** Notifica d'aggiornamento toccata con l'archivio bloccato: si apre Informazioni subito dopo lo sblocco. */
+    private var pendingOpenUpdate = false
+    /** Dopo il primo sblocco, se serve, si chiede il permesso per le notifiche (Android 13+). */
+    var askNotifications by mutableStateOf(false)
 
     init {
         refreshPhase()
@@ -174,7 +180,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private fun opened() {
         entries = vault.entries.toList(); phase = Phase.Unlocked; unlockError = null; failed = 0
         hasRecovery = vault.recoveryKey != null
-        touch(); resetNav(); refreshIcons(); maybeCheckUpdates()
+        touch(); resetNav(); refreshIcons()
+        if (pendingOpenUpdate) { pendingOpenUpdate = false; go(Screen.About) } else if (update != null) announceUpdate()
+        if (prefs.checkUpdates && !prefs.notifAsked && android.os.Build.VERSION.SDK_INT >= 33 &&
+            !UpdateNotifier.allowed(getApplication())) askNotifications = true
+        maybeCheckUpdates()
     }
 
     fun createVault(master: String) = viewModelScope.launch(Dispatchers.Default) {
@@ -327,9 +337,30 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun chooseTheme(t: String) { prefs.theme = t; theme = t }
 
     // ---- aggiornamenti ----
+    /** A ogni apertura, come sul PC. Un minimo di 5 minuti tra due controlli evita di superare i limiti di GitHub
+     *  quando si passa da un'app all'altra. */
     fun maybeCheckUpdates() {
-        if (!prefs.checkUpdates || System.currentTimeMillis() - prefs.lastUpdateCheck < 24 * 3600_000L) return
-        checkUpdates(silent = true)
+        if (!prefs.checkUpdates || updateJob?.isActive == true) return
+        if (System.currentTimeMillis() - prefs.lastUpdateCheck < 5 * 60_000L) return
+        updateJob = checkUpdates(silent = true)
+    }
+
+    /** Avviso nell'app (solo se sbloccata) con il pulsante per aprire la pagina dell'aggiornamento. */
+    private fun announceUpdate() {
+        val u = update ?: return
+        if (phase == Phase.Unlocked) toast("È disponibile Cassaforte ${u.version}.", action = "Aggiorna") { openUpdate() }
+    }
+
+    /** Permesso appena concesso: se un aggiornamento è già stato trovato, la notifica arriva subito. */
+    fun notifyPendingUpdate() {
+        val u = update ?: return
+        if (UpdateNotifier.show(getApplication(), u.version, quiet = prefs.notifiedVersion == u.version)) prefs.notifiedVersion = u.version
+    }
+
+    /** Dalla notifica o dall'avviso: pagina Informazioni, dove si scarica e si installa. */
+    fun openUpdate() {
+        if (phase != Phase.Unlocked) { pendingOpenUpdate = true; return }
+        if (screen != Screen.About) go(Screen.About)
     }
 
     fun checkUpdates(silent: Boolean = false) = viewModelScope.launch(Dispatchers.IO) {
@@ -337,7 +368,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         try {
             val u = Updater.check(BuildConfig.VERSION_NAME)
             prefs.lastUpdateCheck = System.currentTimeMillis()
+            val before = update
             update = u
+            val ctx = getApplication<Application>()
+            if (u == null) UpdateNotifier.cancel(ctx)
+            else if (prefs.checkUpdates) {
+                // a ogni controllo la notifica resta visibile; suona solo la prima volta per ogni versione
+                if (UpdateNotifier.show(ctx, u.version, quiet = prefs.notifiedVersion == u.version)) prefs.notifiedVersion = u.version
+            }
+            if (silent && u != null && before?.version != u.version) kotlinx.coroutines.withContext(Dispatchers.Main) { announceUpdate() }
             if (!silent) updateStatus = if (u == null) "Hai già l'ultima versione (${BuildConfig.VERSION_NAME})." else "È disponibile la versione ${u.version}."
         } catch (e: Updater.UpdateError) { if (!silent) updateStatus = e.message } catch (e: Exception) { if (!silent) updateStatus = "Controllo non riuscito." }
     }
