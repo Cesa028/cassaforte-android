@@ -40,18 +40,7 @@ fun DetailScreen(model: AppModel, id: String, copy: (String, String) -> Unit) {
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4, vertical = Sp.s2),
             verticalArrangement = Arrangement.spacedBy(Sp.s3)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s3)) {
-                SiteIcon(e.title, model.iconPng(SiteUrl.hostKey(e.url)), 56)
-                Column(Modifier.weight(1f)) {
-                    if (e.category.isNotEmpty()) Text(e.category, color = T.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    if (e.url.isNotEmpty()) Text(e.url, color = T.muted, maxLines = 2)
-                }
-                if (link != null) IconAction(Lu.External, "Apri il sito nel browser", {
-                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }, tint = T.accentText)
-            }
-            if (e.accounts.isEmpty()) Banner("Questa voce non ha account. Premi la matita per aggiungerne uno.")
-            e.accounts.forEachIndexed { i, a -> AccountCard(model, e, a, i, e.accounts.size > 1, copy) }
+            if (e.isCard) CardDetail(e.card!!, copy) else EntryBody(model, e, link, ctx, copy)
             if (e.notes.isNotBlank()) {
                 SectionLabel("Note", Modifier.padding(start = 0.dp))
                 Panel { Text(e.notes, Modifier.padding(Sp.s4), color = T.text) }
@@ -60,8 +49,25 @@ fun DetailScreen(model: AppModel, id: String, copy: (String, String) -> Unit) {
                 color = T.muted, fontSize = 12.sp, modifier = Modifier.padding(top = Sp.s2, bottom = Sp.s6))
         }
     }
-    if (confirmDelete) ConfirmDialog("Eliminare «${e.title.ifBlank { "Senza nome" }}»?", "La voce sparisce dall'archivio. Subito dopo potrai annullare.", "Elimina",
+    val what = if (e.isCard) "La carta" else "La voce"
+    if (confirmDelete) ConfirmDialog("Eliminare «${e.title.ifBlank { "Senza nome" }}»?", "$what sparisce dall'archivio. Subito dopo potrai annullare.", "Elimina",
         { confirmDelete = false; model.deleteEntry(e.id); model.back() }, { confirmDelete = false }, danger = true)
+}
+
+@Composable
+private fun EntryBody(model: AppModel, e: Entry, link: String?, ctx: android.content.Context, copy: (String, String) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s3)) {
+        SiteIcon(e.title, model.iconPng(SiteUrl.hostKey(e.url)), 56)
+        Column(Modifier.weight(1f)) {
+            if (e.category.isNotEmpty()) Text(e.category, color = T.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (e.url.isNotEmpty()) Text(e.url, color = T.muted, maxLines = 2)
+        }
+        if (link != null) IconAction(Lu.External, "Apri il sito nel browser", {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }, tint = T.accentText)
+    }
+    if (e.accounts.isEmpty()) Banner("Questa voce non ha account. Premi la matita per aggiungerne uno.")
+    e.accounts.forEachIndexed { i, a -> AccountCard(model, e, a, i, e.accounts.size > 1, copy) }
 }
 
 @Composable

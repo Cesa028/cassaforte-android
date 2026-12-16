@@ -1,13 +1,14 @@
 # Cassaforte per Android
 
-Gestore di password per Android: cifrato, **solo sul tuo telefono**, nessun account e nessun cloud.
+Gestore di password e carte per Android: cifrato, **solo sul tuo telefono**, nessun account e nessun cloud.
 Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/Cesa028/cassaforte): `cassaforte.vault` si apre su entrambi, con la stessa master password.
 
 ## Cosa fa
 - Sblocco con **master password** e, se vuoi, con **impronta o volto** (la password resta cifrata nel Keystore di Android).
 - Elenco con **ricerca** e **categorie**; i siti con più account sono una **cartella espandibile**.
 - Dettaglio con **copia** di utente, password e **codici di recupero** (segnabili come usati).
-- Aggiungi, modifica, elimina (con *Annulla*), preferiti, **generatore** di password con indicatore di robustezza.
+- **Carte** di credito, di debito e bancomat (dalla 1.1.0, come Cassaforte per Windows 1.6): numero, intestatario, scadenza, CVC, PIN e Key6. Nell'elenco hanno un filtro a parte e un'icona colorata per tipo; nel dettaglio la carta è disegnata con il numero nascosto salvo le ultime 4 cifre, e numero, CVC, PIN e Key6 si mostrano con l'occhio. La ricerca trova nome, intestatario, banca e tipo, **mai il numero**.
+- Aggiungi (password o carta), modifica, elimina (con *Annulla*), preferiti, **generatore** di password con indicatore di robustezza.
 - **Blocco automatico** (inattività e uscita dall'app); **appunti svuotati dopo 30 s** e marcati come sensibili; **niente screenshot** né anteprime nelle app recenti.
 - **Importa / esporta / backup** con il selettore file di Android. La sincronizzazione col PC è **manuale** (cavo, Bluetooth, Drive o quello che preferisci: il file è comunque cifrato).
 - **Password dimenticata?** si riapre con la **chiave di recupero** (30 caratteri, mostrata una sola volta alla creazione).
@@ -23,7 +24,7 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 Aggiornamenti: *Impostazioni › Informazioni › Cerca aggiornamenti* controlla le release, scarica l'APK, verifica HTTPS, nome file atteso e SHA-256, poi passa il file all'installer di Android (che accetta solo APK firmati con la stessa chiave).
 
 ## Compatibilità con il desktop
-Formato 2: JSON `{format, app, wraps:{master, recovery}, nonce, data}`. Chiave dati casuale da 256 bit avvolta con AES-256-GCM da una chiave derivata con scrypt (N=2^16, r=8, p=1, sale da 16 byte) dalla master password e dalla chiave di recupero; dati cifrati con AES-256-GCM. I test aprono archivi creati dal vero `vault.py` del desktop e viceversa, e confrontano le voci campo per campo. I campi sconosciuti scritti da versioni future vengono conservati.
+Formato 2: JSON `{format, app, wraps:{master, recovery}, nonce, data}`. Chiave dati casuale da 256 bit avvolta con AES-256-GCM da una chiave derivata con scrypt (N=2^16, r=8, p=1, sale da 16 byte) dalla master password e dalla chiave di recupero; dati cifrati con AES-256-GCM. I test aprono archivi creati dal vero `vault.py` del desktop e viceversa, e confrontano le voci campo per campo. Le carte sono voci con `kind: "card"`, `accounts: []` e un oggetto `card` `{type, bank, number, holder, expiry, cvc, key6, pin}` (`type`: `credit`, `debit` o `bancomat`); le voci senza `kind` sono password. I campi sconosciuti scritti da versioni future vengono conservati, anche dentro `card`.
 
 ## Sviluppo
 Serve JDK 17+ e l'Android SDK (piattaforma 35). Nessun IDE obbligatorio.

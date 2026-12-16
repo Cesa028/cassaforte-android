@@ -18,7 +18,7 @@ def arg(i):
     return open(a[1:], encoding="utf-8").read() if a.startswith("@") else a
 
 sys.path.insert(0, desktop)
-from vault import Vault, new_entry, new_account  # noqa: E402
+from vault import Vault, new_entry, new_account, new_card  # noqa: E402
 
 
 def dump(v):
@@ -34,6 +34,12 @@ if cmd == "make":
                                           codes=[dict(code="1111-2222", used=False), dict(code="3333-4444", used=True)]),
                               new_account(label="Aziendale", username="mario@azienda.example", password="Altra/Pass\"1")]))
     v.add(new_entry(title="Sito singolo", url="https://singolo.example", username="utente", password="pw-singola"))
+    # carta finta (numero di prova Visa, mai una carta vera); i campi "futuro_*" simulano versioni successive
+    card = new_card(type="debit", bank="Banca Finta", number="4111111111111111", holder="Mario Rossi",
+                    expiry="09/28", cvc="123", key6="654321", pin="24680")
+    card["futuro_carta"] = "da conservare"
+    v.add(new_entry(kind="card", title="Carta di debito •••• 1111", notes="carta finta", fav=True, accounts=[], card=card,
+                    futuro_voce={"x": 1}))
     v.icons["banca.example"] = dict(png="iVBORw0KGgo=", t=1700000000)
     v.save()
     print(dump(v))

@@ -14,6 +14,7 @@ import androidx.core.content.FileProvider
 import androidx.fragment.app.FragmentActivity
 import it.cesa028.cassaforte.ui.CassaforteRoot
 import it.cesa028.cassaforte.ui.FileActions
+import it.cesa028.cassaforte.ui.spokenLabel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -54,7 +55,7 @@ class MainActivity : FragmentActivity() {
     private fun copySecret(label: String, text: String) {
         val s = model.prefs.clipClearSec
         model.clipboard.copy(label, text, s)
-        model.toast(if (s > 0) "$label copiata. Gli appunti si svuotano tra $s secondi." else "$label copiata.")
+        model.toast(if (s > 0) "Copiato: ${spokenLabel(label)}. Gli appunti si svuotano tra $s secondi." else "Copiato: ${spokenLabel(label)}.")
     }
 
     private fun installApk(f: File) {

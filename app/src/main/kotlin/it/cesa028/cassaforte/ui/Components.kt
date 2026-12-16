@@ -67,13 +67,20 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier)
 @Composable
 fun Field(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier, secret: Boolean = false,
           singleLine: Boolean = true, minLines: Int = 1, error: String? = null, keyboard: KeyboardType = KeyboardType.Text,
-          mono: Boolean = false, trailing: (@Composable () -> Unit)? = null, supporting: String? = null) {
+          mono: Boolean = false, trailing: (@Composable () -> Unit)? = null, supporting: String? = null,
+          transform: VisualTransformation = VisualTransformation.None, placeholder: String? = null) {
     var shown by remember { mutableStateOf(false) }
+    val kb = when {
+        secret && keyboard == KeyboardType.Number -> KeyboardType.NumberPassword
+        secret -> KeyboardType.Password
+        else -> keyboard
+    }
     OutlinedTextField(
         value, onChange, modifier.fillMaxWidth(), label = { Text(label) }, singleLine = singleLine, minLines = minLines,
         isError = error != null,
-        visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else keyboard, autoCorrectEnabled = !secret && keyboard == KeyboardType.Text),
+        placeholder = placeholder?.let { { Text(it, color = T.muted) } },
+        visualTransformation = if (secret && !shown) PasswordVisualTransformation() else transform,
+        keyboardOptions = KeyboardOptions(keyboardType = kb, autoCorrectEnabled = !secret && keyboard == KeyboardType.Text),
         textStyle = MaterialTheme.typography.bodyLarge.let { if (mono) it.copy(fontFamily = Mono) else it },
         trailingIcon = if (secret || trailing != null) ({
             Row {
@@ -187,3 +194,6 @@ fun PasswordPrompt(title: String, text: String, confirm: String, busy: Boolean, 
         confirmButton = { TextButton({ onConfirm(pw) }, enabled = pw.isNotEmpty() && !busy) { Text(confirm, color = T.accentText, fontWeight = FontWeight.SemiBold) } },
         dismissButton = { TextButton(onDismiss, enabled = !busy) { Text("Annulla", color = T.accentText) } })
 }
+
+/** Etichetta dentro una frase: minuscola, ma le sigle (PIN, CVC) restano come sono. */
+fun spokenLabel(label: String) = if (label.any { it.isLowerCase() }) label.lowercase() else label

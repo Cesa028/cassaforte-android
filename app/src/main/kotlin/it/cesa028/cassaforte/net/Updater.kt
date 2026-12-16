@@ -1,5 +1,6 @@
 package it.cesa028.cassaforte.net
 
+import it.cesa028.cassaforte.data.readUpTo
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -89,7 +90,7 @@ object Updater {
     fun check(current: String): Update? {
         val c = open(API_LATEST, 15000)
         try {
-            val raw = c.inputStream.use { it.readNBytes(2_000_000) }
+            val raw = c.inputStream.use { it.readUpTo(2_000_000) }
             val doc = try { JSONObject(String(raw, Charsets.UTF_8)) } catch (e: Exception) { throw UpdateError("La risposta di GitHub non è valida.", e) }
             return pickUpdate(doc, current)
         } finally { c.disconnect() }

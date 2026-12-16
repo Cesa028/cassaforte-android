@@ -46,7 +46,8 @@ fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActio
                 Phase.Unlocked -> when (val s = model.screen) {
                     Screen.Home -> HomeScreen(model, copy) { }
                     is Screen.Detail -> DetailScreen(model, s.id, copy)
-                    is Screen.Edit -> EditScreen(model, s.id)
+                    is Screen.Edit -> if (s.cardType != null || model.entries.firstOrNull { it.id == s.id }?.isCard == true)
+                        CardEditScreen(model, s.id, s.cardType ?: "credit") else EditScreen(model, s.id)
                     Screen.Generator -> GeneratorScreen(model, copy)
                     Screen.Settings -> SettingsScreen(model, activity, files, copy)
                     Screen.About -> AboutScreen(model, onInstall)

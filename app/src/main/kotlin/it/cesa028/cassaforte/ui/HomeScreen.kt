@@ -27,22 +27,32 @@ import it.cesa028.cassaforte.net.SiteUrl
 
 val DEFAULT_CATEGORIES = listOf("Web", "Email", "Banca", "Lavoro", "Social", "Altro")
 
+/** Ricerca come sul PC. Di una carta si cercano nome, intestatario, banca e tipo: il numero (e gli altri codici) mai. */
 fun matches(e: Entry, q: String): Boolean {
     if (q.isBlank()) return true
     val n = q.trim().lowercase()
-    return e.title.lowercase().contains(n) || e.url.lowercase().contains(n) || e.category.lowercase().contains(n) ||
-        e.notes.lowercase().contains(n) || e.accounts.any { it.username.lowercase().contains(n) || it.label.lowercase().contains(n) }
+    val card = e.card.takeIf { e.isCard }
+    val hay = listOf(e.title, e.url, e.category, e.notes) + e.accounts.flatMap { listOf(it.username, it.label) } +
+        (card?.let { listOf(it.holder, it.bank, it.typeLabel) } ?: emptyList())
+    return hay.any { it.lowercase().contains(n) }
 }
 
 @Composable
 fun HomeScreen(model: AppModel, copy: (String, String) -> Unit, onInstall: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("") }              // "" tutte, "*" preferiti, altrimenti categoria
+    var filter by remember { mutableStateOf("") }              // "" tutte, "*" preferiti, "@login"/"@card" per tipo, altrimenti categoria
+    var chooser by remember { mutableStateOf(false) }
+    val nCards = remember(model.entries) { model.entries.count { it.isCard } }
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
     val categories = remember(model.entries) { model.entries.map { it.category }.filter { it.isNotEmpty() }.distinct().sortedBy { it.lowercase() } }
-    if (filter != "" && filter != "*" && filter !in categories) filter = ""
+    if (filter !in listOf("", "*", "@login", "@card") && filter !in categories) filter = ""
     val shown = remember(model.entries, query, filter) {
-        model.entries.filter { matches(it, query) && (filter == "" || (filter == "*" && it.fav) || it.category == filter) }
+        model.entries.filter {
+            matches(it, query) && when (filter) {
+                "" -> true; "*" -> it.fav; "@card" -> it.isCard; "@login" -> !it.isCard
+                else -> !it.isCard && it.category == filter
+            }
+        }
             .sortedWith(compareByDescending<Entry> { it.fav }.thenBy { it.title.lowercase() })
     }
     Box(Modifier.fillMaxSize().background(T.bg)) {
@@ -58,7 +68,12 @@ fun HomeScreen(model: AppModel, copy: (String, String) -> Unit, onInstall: () ->
                 TextButton({ model.go(Screen.About) }) { Text("Apri", color = T.accentText) }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = Sp.s4, vertical = Sp.s2), horizontalArrangement = Arrangement.spacedBy(Sp.s2)) {
-                val chips = buildList { add("" to "Tutte"); if (model.entries.any { it.fav }) add("*" to "Preferiti"); categories.forEach { add(it to it) } }
+                val chips = buildList {
+                    add("" to "Tutte")
+                    if (model.entries.isNotEmpty()) { add("@login" to "Password ${model.entries.size - nCards}"); add("@card" to "Carte $nCards") }
+                    if (model.entries.any { it.fav }) add("*" to "Preferiti")
+                    categories.forEach { add(it to it) }
+                }
                 items(chips) { (key, label) ->
                     FilterChip(filter == key, { filter = key }, label = { Text(label) }, shape = RoundedCornerShape(50),
                         colors = FilterChipDefaults.filterChipColors(containerColor = T.surf, labelColor = T.text2,
@@ -67,8 +82,12 @@ fun HomeScreen(model: AppModel, copy: (String, String) -> Unit, onInstall: () ->
                 }
             }
             if (model.entries.isEmpty()) {
-                EmptyState(Lu.Lock, "Nessuna password ancora", "Aggiungi la prima voce con il pulsante «+», oppure importa l'archivio del PC dalle Impostazioni.",
+                EmptyState(Lu.Lock, "Nessuna voce ancora", "Aggiungi una password o una carta con il pulsante «+», oppure importa l'archivio del PC dalle Impostazioni.",
                     Modifier.padding(top = Sp.s6))
+            } else if (shown.isEmpty() && filter == "@card" && query.isBlank()) {
+                EmptyState(Lu.CreditCard, "Nessuna carta", "Salva qui carte di credito, di debito e bancomat: numero, scadenza, CVC e PIN restano cifrati.", Modifier.padding(top = Sp.s6)) {
+                    LinkButton("Aggiungi una carta", { chooser = true })
+                }
             } else if (shown.isEmpty()) {
                 EmptyState(Lu.Search, "Nessun risultato", "Nessuna voce corrisponde alla ricerca.", Modifier.padding(top = Sp.s6)) {
                     LinkButton("Azzera la ricerca", { query = ""; filter = "" })
@@ -80,13 +99,15 @@ fun HomeScreen(model: AppModel, copy: (String, String) -> Unit, onInstall: () ->
                 }
             }
         }
-        FloatingActionButton({ model.go(Screen.Edit(null)) }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Sp.s4),
-            containerColor = T.accent, contentColor = T.onAccent, shape = RoundedCornerShape(Rad.lg)) { Ico(Lu.Plus, "Aggiungi una voce", tint = T.onAccent, size = 26) }
+        FloatingActionButton({ chooser = true }, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(Sp.s4),
+            containerColor = T.accent, contentColor = T.onAccent, shape = RoundedCornerShape(Rad.lg)) { Ico(Lu.Plus, "Aggiungi una password o una carta", tint = T.onAccent, size = 26) }
     }
+    if (chooser) NewEntrySheet(model) { chooser = false }
 }
 
 @Composable
 private fun EntryCard(model: AppModel, e: Entry, open: Boolean, toggle: () -> Unit, copy: (String, String) -> Unit) {
+    if (e.isCard) { CardRow(model, e, copy); return }
     val multi = e.accounts.size > 1
     val png = model.iconPng(SiteUrl.hostKey(e.url))
     Panel {
@@ -119,6 +140,27 @@ private fun EntryCard(model: AppModel, e: Entry, open: Boolean, toggle: () -> Un
                 }
                 if (i < e.accounts.lastIndex) Divider()
             }
+        }
+    }
+}
+
+@Composable
+private fun CardRow(model: AppModel, e: Entry, copy: (String, String) -> Unit) {
+    val c = e.card!!
+    val sub = cardSubtitle(c)
+    Panel {
+        Row(Modifier.fillMaxWidth().clickable { model.go(Screen.Detail(e.id)) }.padding(start = Sp.s3, top = Sp.s3, bottom = Sp.s3, end = Sp.s1)
+            .semantics { contentDescription = "${e.title}, $sub. Apri il dettaglio" },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s3)) {
+            CardBadge(c.type)
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(e.title.ifBlank { "Senza nome" }, style = MaterialTheme.typography.titleMedium, color = T.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                    if (e.fav) Ico(Lu.Star, "Preferita", Modifier.padding(start = Sp.s2), tint = T.warn, size = 16)
+                }
+                Text(sub, style = MaterialTheme.typography.bodyMedium, color = T.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (c.digits.isNotEmpty()) IconAction(Lu.Copy, "Copia il numero di ${e.title}", { copy("Numero della carta", c.digits) })
         }
     }
 }

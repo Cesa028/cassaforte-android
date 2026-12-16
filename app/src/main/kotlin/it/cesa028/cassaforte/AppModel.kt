@@ -12,6 +12,7 @@ import it.cesa028.cassaforte.crypto.*
 import it.cesa028.cassaforte.data.BiometricVault
 import it.cesa028.cassaforte.data.ClipboardGuard
 import it.cesa028.cassaforte.data.Prefs
+import it.cesa028.cassaforte.data.readUpTo
 import it.cesa028.cassaforte.net.Favicons
 import it.cesa028.cassaforte.net.SiteUrl
 import it.cesa028.cassaforte.net.Updater
@@ -30,7 +31,8 @@ enum class Phase { Loading, NoVault, Locked, Unlocked }
 sealed interface Screen {
     data object Home : Screen
     data class Detail(val id: String) : Screen
-    data class Edit(val id: String?) : Screen
+    /** `cardType` (credit, debit, bancomat) solo per una carta nuova; una carta esistente si riconosce dalla voce. */
+    data class Edit(val id: String?, val cardType: String? = null) : Screen
     data object Generator : Screen
     data object Settings : Screen
     data object About : Screen
@@ -218,7 +220,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun saveEntry(e: Entry, isNew: Boolean) {
         persist { if (isNew) vault.add(e) else vault.update(e) }
         refreshIcons()
-        toast(if (isNew) "Voce aggiunta." else "Modifiche salvate.")
+        toast(when { e.isCard && isNew -> "Carta aggiunta."; e.isCard -> "Carta salvata."; isNew -> "Voce aggiunta."; else -> "Modifiche salvate." })
     }
 
     fun deleteEntry(id: String) {
@@ -274,7 +276,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         busy = true
         try {
             val ctx = getApplication<Application>()
-            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readNBytes(VaultFormat.MAX_FILE.toInt() + 1) }
+            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readUpTo(VaultFormat.MAX_FILE.toInt() + 1) }
                 ?: throw java.io.IOException()
             if (bytes.size > VaultFormat.MAX_FILE) throw CorruptVault("Il file è troppo grande per essere un archivio.")
             VaultFormat.validateFile(bytes)
