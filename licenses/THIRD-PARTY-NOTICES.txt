@@ -1,0 +1,34 @@
+Cassaforte per Android — componenti di terze parti / Third-party components
+===========================================================================
+
+Cassaforte è distribuito con licenza MIT (vedi LICENSE.txt), © 2026 Cesa028.
+Cassaforte is MIT-licensed. It bundles the following components, each under its own
+license; the full texts are in the "licenses" folder of the source repository.
+
+1) Kotlin (kotlin-stdlib) e Kotlin Coroutines
+-------------------------------------------------------------------------------
+Licenza / License:  Apache-2.0 — vedi Apache-2.0.txt
+Copyright:          © JetBrains s.r.o. e contributori
+Sito / Website:     https://kotlinlang.org
+
+2) AndroidX: Jetpack Compose (ui, material3), Activity, Core, Lifecycle, Fragment, Biometric
+-------------------------------------------------------------------------------
+Licenza / License:  Apache-2.0 — vedi Apache-2.0.txt
+Copyright:          © The Android Open Source Project
+Sito / Website:     https://developer.android.com/jetpack
+
+3) Guava ListenableFuture (com.google.guava:listenablefuture, solo l'interfaccia)
+-------------------------------------------------------------------------------
+Licenza / License:  Apache-2.0 — vedi Apache-2.0.txt
+Copyright:          © The Guava Authors
+Sito / Website:     https://github.com/google/guava
+
+4) Lucide (icone / icons)
+-------------------------------------------------------------------------------
+Licenza / License:  ISC — vedi Lucide-ISC.txt
+Sito / Website:     https://lucide.dev
+Le icone sono incluse come tracciati vettoriali nel codice (ui/Icons.kt) e nell'icona dell'app.
+
+Strumenti di compilazione (non inclusi nell'app): Android Gradle Plugin, Gradle, JDK.
+La derivazione della chiave (scrypt, RFC 7914) è implementata in codice proprio (crypto/Scrypt.kt);
+AES-256-GCM e HMAC-SHA256 sono forniti dalla piattaforma Android (JCA).

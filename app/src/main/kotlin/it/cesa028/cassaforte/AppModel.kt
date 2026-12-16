@@ -1,0 +1,355 @@
+package it.cesa028.cassaforte
+
+import android.app.Application
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import it.cesa028.cassaforte.crypto.*
+import it.cesa028.cassaforte.data.BiometricVault
+import it.cesa028.cassaforte.data.ClipboardGuard
+import it.cesa028.cassaforte.data.Prefs
+import it.cesa028.cassaforte.net.Favicons
+import it.cesa028.cassaforte.net.SiteUrl
+import it.cesa028.cassaforte.net.Updater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+
+enum class Phase { Loading, NoVault, Locked, Unlocked }
+
+sealed interface Screen {
+    data object Home : Screen
+    data class Detail(val id: String) : Screen
+    data class Edit(val id: String?) : Screen
+    data object Generator : Screen
+    data object Settings : Screen
+    data object About : Screen
+}
+
+data class Toast(val text: String, val error: Boolean = false, val action: String? = null, val onAction: (() -> Unit)? = null)
+
+class AppModel(app: Application) : AndroidViewModel(app) {
+    val prefs = Prefs(app)
+    val clipboard = ClipboardGuard(app)
+    val bio = BiometricVault(prefs)
+    private val vault = Vault(File(app.filesDir, "cassaforte.vault"))
+    private val mutex = Mutex()
+
+    var phase by mutableStateOf(Phase.Loading); private set
+    var entries by mutableStateOf<List<Entry>>(emptyList()); private set
+    var iconsVersion by mutableStateOf(0); private set
+    var busy by mutableStateOf(false); private set
+    var unlockError by mutableStateOf<String?>(null); private set
+    var recoveryKeyToShow by mutableStateOf<String?>(null)
+    var hasRecovery by mutableStateOf(false); private set
+    var theme by mutableStateOf(prefs.theme); private set
+    var update by mutableStateOf<Updater.Update?>(null); private set
+    var updateStatus by mutableStateOf<String?>(null); private set
+    var updateProgress by mutableStateOf<Float?>(null); private set
+    /** Stato visibile dello sblocco biometrico (le impostazioni e la schermata di blocco lo osservano). */
+    var bioEnabled by mutableStateOf(bio.enabled); private set
+    /** Master appena confermata, in attesa che l'utente risponda alla proposta di sblocco biometrico. */
+    var bioOffer by mutableStateOf<String?>(null)
+    val stack = mutableStateListOf<Screen>(Screen.Home)
+    private val toastChannel = Channel<Toast>(Channel.BUFFERED)
+    val toasts = toastChannel.receiveAsFlow()
+
+    /** Vero mentre è aperto un selettore di file di sistema: l'app passa in secondo piano ma non va bloccata. */
+    var externalUiOpen = false
+    private var lastActivity = System.currentTimeMillis()
+    private var backgroundSince = 0L
+    private var failed = 0
+    private var iconJob: Job? = null
+
+    init {
+        refreshPhase()
+        viewModelScope.launch {
+            while (true) { delay(5000); checkAutoLock() }
+        }
+    }
+
+    private fun refreshPhase() {
+        phase = if (vault.exists) Phase.Locked else Phase.NoVault
+        hasRecovery = vault.exists && vault.hasRecoveryWrap()
+    }
+
+    fun toast(text: String, error: Boolean = false, action: String? = null, onAction: (() -> Unit)? = null) {
+        toastChannel.trySend(Toast(text, error, action, onAction))
+    }
+
+    // ---- navigazione ----
+    val screen: Screen get() = stack.last()
+    fun go(s: Screen) { stack.add(s) }
+    fun back(): Boolean { if (stack.size > 1) { stack.removeAt(stack.lastIndex); return true }; return false }
+    fun resetNav() { stack.clear(); stack.add(Screen.Home) }
+
+    // ---- blocco automatico ----
+    fun touch() { lastActivity = System.currentTimeMillis() }
+
+    private fun checkAutoLock() {
+        if (phase != Phase.Unlocked) return
+        val now = System.currentTimeMillis()
+        if (backgroundSince != 0L) {
+            if (now - backgroundSince >= prefs.backgroundLockSec * 1000L) lock()
+        } else if (prefs.autolockMin > 0 && now - lastActivity >= prefs.autolockMin * 60_000L && !externalUiOpen) lock()
+    }
+
+    fun onAppStopped() {
+        if (externalUiOpen || phase != Phase.Unlocked) return
+        backgroundSince = System.currentTimeMillis()
+        if (prefs.backgroundLockSec == 0) lock()
+    }
+
+    fun onAppStarted() {
+        // Non si riarma se si torna dalla finestra biometrica appena chiusa (altrimenti si riaprirebbe all'infinito).
+        if (!bioPrompting && System.currentTimeMillis() - bioPromptEnded > 1500) autoBioArmed = true
+        externalUiOpen = false
+        if (backgroundSince != 0L) {
+            val away = System.currentTimeMillis() - backgroundSince
+            backgroundSince = 0L
+            if (phase == Phase.Unlocked && away >= prefs.backgroundLockSec * 1000L) lock()
+        }
+        touch()
+        maybeCheckUpdates()
+    }
+
+    fun enableBio(activity: androidx.fragment.app.FragmentActivity, master: String, face: Boolean) {
+        prefs.bioAsked = true
+        bio.enable(activity, master, face) { ok, msg ->
+            bioEnabled = bio.enabled
+            if (ok) toast(if (face) "Sblocco con il volto attivato." else "Sblocco con l'impronta attivato.")
+            else if (msg != null) toast(msg, true)
+        }
+    }
+
+    fun disableBio() { bio.disable(); bioEnabled = false }
+
+    fun refreshBio() { bioEnabled = bio.enabled }
+
+    /** Vero all'avvio e a ogni ritorno nell'app: la schermata di blocco può aprire da sola la finestra biometrica. */
+    var autoBioArmed = true
+    /** Vero mentre è aperta la finestra biometrica: su alcuni telefoni manda l'app in secondo piano. */
+    var bioPrompting = false
+    private var bioPromptEnded = 0L
+    fun bioPromptDone() { bioPrompting = false; bioPromptEnded = System.currentTimeMillis() }
+
+    /** Dopo creazione o sblocco con password: propone una volta lo sblocco biometrico. */
+    private fun offerBio(master: String) {
+        if (!bio.enabled && !prefs.bioAsked) bioOffer = master
+    }
+
+    fun lock() {
+        bioOffer = null
+        clipboard.clearNow()
+        iconJob?.cancel()
+        vault.lock()
+        entries = emptyList()
+        recoveryKeyToShow = null
+        backgroundSince = 0L
+        resetNav()
+        if (phase == Phase.Unlocked) phase = Phase.Locked
+    }
+
+    // ---- archivio ----
+    private fun fail(e: Throwable): String = when (e) {
+        is WrongRecoveryKey -> "Chiave di recupero non corretta."
+        is WrongPassword -> "Master password errata."
+        is VaultException -> e.message ?: "Operazione non riuscita."
+        is java.io.IOException -> "Non riesco a leggere o scrivere il file dell'archivio."
+        else -> "Qualcosa è andato storto."
+    }
+
+    private fun opened() {
+        entries = vault.entries.toList(); phase = Phase.Unlocked; unlockError = null; failed = 0
+        hasRecovery = vault.recoveryKey != null
+        touch(); resetNav(); refreshIcons(); maybeCheckUpdates()
+    }
+
+    fun createVault(master: String) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        try {
+            mutex.withLock { vault.create(master) }
+            recoveryKeyToShow = vault.recoveryKey
+            opened()
+            offerBio(master)
+        } catch (e: Throwable) { toast(fail(e), true) } finally { busy = false }
+    }
+
+    fun unlock(master: String, viaBio: Boolean = false) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true; unlockError = null
+        try {
+            mutex.withLock { vault.unlock(master) }
+            opened()
+            if (!viaBio) offerBio(master)
+        } catch (e: WrongPassword) {
+            failed++
+            unlockError = if (viaBio) "Master password cambiata: inseriscila e riattiva lo sblocco biometrico." else "Master password errata."
+            if (viaBio) disableBio()
+            delay(minOf(failed, 6) * 700L)           // breve pausa crescente dopo ogni errore
+        } catch (e: Throwable) { unlockError = fail(e) } finally { busy = false }
+    }
+
+    fun resetWithRecovery(rk: String, newMaster: String, onDone: (Boolean) -> Unit) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        try {
+            mutex.withLock { vault.resetWithRecovery(rk, newMaster) }
+            disableBio()
+            opened(); toast("Fatto: da ora vale la nuova master password."); onDone(true)
+        } catch (e: Throwable) { toast(fail(e), true); onDone(false) } finally { busy = false }
+    }
+
+    private fun persist(block: () -> Unit) = viewModelScope.launch(Dispatchers.Default) {
+        try {
+            mutex.withLock { block() }
+            entries = vault.entries.toList()
+        } catch (e: Throwable) { toast(fail(e), true); entries = vault.entries.toList() }
+    }
+
+    fun saveEntry(e: Entry, isNew: Boolean) {
+        persist { if (isNew) vault.add(e) else vault.update(e) }
+        refreshIcons()
+        toast(if (isNew) "Voce aggiunta." else "Modifiche salvate.")
+    }
+
+    fun deleteEntry(id: String) {
+        val removed = entries.firstOrNull { it.id == id } ?: return
+        val index = entries.indexOf(removed)
+        persist { vault.remove(id) }
+        toast("«${removed.title.ifBlank { "Senza nome" }}» eliminata.", action = "Annulla") { persist { vault.insert(index, removed) } }
+    }
+
+    fun toggleFav(e: Entry) = persist { vault.update(e.copy(fav = !e.fav)) }
+
+    fun toggleCodeUsed(entryId: String, accountId: String, codeIndex: Int) {
+        val e = entries.firstOrNull { it.id == entryId } ?: return
+        persist {
+            vault.update(e.copy(accounts = e.accounts.map { a ->
+                if (a.id != accountId) a else a.copy(codes = a.codes.mapIndexed { i, c -> if (i == codeIndex) c.copy(used = !c.used) else c })
+            }))
+        }
+    }
+
+    fun changeMaster(current: String, new: String, onDone: (Boolean) -> Unit) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        try {
+            mutex.withLock {
+                if (!vault.verify(current)) throw WrongPassword("La master password attuale non è corretta.")
+                vault.changeMaster(new)
+            }
+            disableBio()
+            toast("Master password cambiata. Lo sblocco biometrico va riattivato."); onDone(true)
+        } catch (e: Throwable) { toast(fail(e), true); onDone(false) } finally { busy = false }
+    }
+
+    fun newRecoveryKey(current: String, onDone: (Boolean) -> Unit) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        try {
+            val rk = mutex.withLock {
+                if (!vault.verify(current)) throw WrongPassword("La master password non è corretta.")
+                vault.newRecoveryKey()
+            }
+            hasRecovery = true; recoveryKeyToShow = rk; disableBio(); onDone(true)
+        } catch (e: Throwable) { toast(fail(e), true); onDone(false) } finally { busy = false }
+    }
+
+    fun verifyMaster(master: String, onResult: (Boolean) -> Unit) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        val ok = try { mutex.withLock { vault.verify(master) } } catch (e: Throwable) { false } finally { busy = false }
+        // Il risultato torna sul thread principale: chi lo riceve può aprire finestre (es. il prompt biometrico).
+        kotlinx.coroutines.withContext(Dispatchers.Main) { onResult(ok) }
+    }
+
+    // ---- importa / esporta (selettore file di sistema: nessun cloud, nessun account) ----
+    fun importVault(uri: Uri) = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        try {
+            val ctx = getApplication<Application>()
+            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readNBytes(VaultFormat.MAX_FILE.toInt() + 1) }
+                ?: throw java.io.IOException()
+            if (bytes.size > VaultFormat.MAX_FILE) throw CorruptVault("Il file è troppo grande per essere un archivio.")
+            VaultFormat.validateFile(bytes)
+            mutex.withLock { if (vault.unlocked) vault.lock(); vault.writeAtomically(bytes) }
+            disableBio()
+            lock(); refreshPhase()
+            toast("Archivio importato. Inserisci la sua master password.")
+        } catch (e: Throwable) { toast(fail(e), true) } finally { busy = false }
+    }
+
+    fun exportVault(uri: Uri) = viewModelScope.launch(Dispatchers.Default) {
+        try {
+            val ctx = getApplication<Application>()
+            val src = File(ctx.filesDir, "cassaforte.vault")
+            ctx.contentResolver.openOutputStream(uri, "wt")?.use { out -> src.inputStream().use { it.copyTo(out) } } ?: throw java.io.IOException()
+            toast("Copia salvata. È cifrata con la tua master password.")
+        } catch (e: Throwable) { toast("Non sono riuscito a salvare la copia.", true) }
+    }
+
+    // ---- icone dei siti ----
+    fun iconPng(host: String?): ByteArray? {
+        @Suppress("UNUSED_VARIABLE") val v = iconsVersion
+        if (host == null || !prefs.showIcons || !vault.unlocked) return null
+        val png = vault.icons.optJSONObject(host)?.optString("png").orEmpty()
+        return if (png.isEmpty()) null else runCatching { VaultFormat.unb64(png) }.getOrNull()
+    }
+
+    fun refreshIcons() {
+        if (!prefs.showIcons || !vault.unlocked || iconJob?.isActive == true) return
+        iconJob = viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis() / 1000
+            val todo = entries.mapNotNull { SiteUrl.hostKey(it.url) }.distinct().filter { h ->
+                val rec = vault.icons.optJSONObject(h)
+                rec == null || (rec.optString("png").isEmpty() && now - rec.optLong("t", 0) > 14 * 86400)
+            }.take(40)
+            if (todo.isEmpty()) return@launch
+            var changed = false
+            for (h in todo) {
+                val png = Favicons.fetch(h)
+                mutex.withLock { if (vault.unlocked) { vault.putIcon(h, png); changed = true } }
+                iconsVersion++
+            }
+            if (changed) mutex.withLock { if (vault.unlocked) runCatching { vault.save() } }
+        }
+    }
+
+    // ---- impostazioni ----
+    fun chooseTheme(t: String) { prefs.theme = t; theme = t }
+
+    // ---- aggiornamenti ----
+    fun maybeCheckUpdates() {
+        if (!prefs.checkUpdates || System.currentTimeMillis() - prefs.lastUpdateCheck < 24 * 3600_000L) return
+        checkUpdates(silent = true)
+    }
+
+    fun checkUpdates(silent: Boolean = false) = viewModelScope.launch(Dispatchers.IO) {
+        if (!silent) updateStatus = "Controllo in corso…"
+        try {
+            val u = Updater.check(BuildConfig.VERSION_NAME)
+            prefs.lastUpdateCheck = System.currentTimeMillis()
+            update = u
+            if (!silent) updateStatus = if (u == null) "Hai già l'ultima versione (${BuildConfig.VERSION_NAME})." else "È disponibile la versione ${u.version}."
+        } catch (e: Updater.UpdateError) { if (!silent) updateStatus = e.message } catch (e: Exception) { if (!silent) updateStatus = "Controllo non riuscito." }
+    }
+
+    fun downloadUpdate(onReady: (File) -> Unit) {
+        val u = update ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            updateProgress = 0f; updateStatus = "Scarico ${u.name}…"
+            try {
+                val f = Updater.download(u, File(getApplication<Application>().cacheDir, "update"), { got, total -> updateProgress = got.toFloat() / total })
+                updateStatus = "Verificato (SHA-256). Android ti chiederà di confermare l'installazione."
+                updateProgress = null
+                kotlinx.coroutines.withContext(Dispatchers.Main) { onReady(f) }
+            } catch (e: Updater.UpdateError) { updateStatus = e.message; updateProgress = null } catch (e: Exception) { updateStatus = "Download non riuscito."; updateProgress = null }
+        }
+    }
+}
