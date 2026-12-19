@@ -32,7 +32,7 @@ fun GeneratorScreen(model: AppModel, copy: (String, String) -> Unit) {
     }
     LaunchedEffect(length, lower, upper, digits, symbols, amb) { regen() }
     Column(Modifier.fillMaxSize().background(T.bg)) {
-        TopBar("Generatore", { model.back() })
+        TopBar("Generatore", if (model.onTabRoot) null else ({ model.back() }))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4, vertical = Sp.s2),
             verticalArrangement = Arrangement.spacedBy(Sp.s3)) {
             Text(pw, Modifier.fillMaxWidth().clip(RoundedCornerShape(Rad.md)).background(T.surf).padding(Sp.s5),

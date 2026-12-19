@@ -60,7 +60,7 @@ fun EditScreen(model: AppModel, id: String?) {
     }
 
     Column(Modifier.fillMaxSize().background(T.bg).imePadding()) {
-        TopBar(if (isNew) "Nuova voce" else "Modifica voce", exit) {
+        TopBar(if (isNew) "Nuova password" else "Modifica password", exit, backLabel = "Annulla") {
             TextButton({ save() }, Modifier.heightIn(min = 48.dp)) { Text("Salva", color = T.accentText, fontWeight = FontWeight.SemiBold) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4, vertical = Sp.s2),

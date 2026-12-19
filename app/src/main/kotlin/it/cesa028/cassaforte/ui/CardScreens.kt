@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
@@ -79,10 +80,10 @@ private object ExpirySlash : VisualTransformation {
 /** «Nuova voce»: password o uno dei tre tipi di carta. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewEntrySheet(model: AppModel, onDismiss: () -> Unit) {
+fun NewEntrySheet(model: AppModel, cardsOnly: Boolean = false, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismiss, containerColor = T.surf) {
         Column(Modifier.navigationBarsPadding().padding(bottom = Sp.s4)) {
-            Text("Che cosa vuoi aggiungere?", Modifier.padding(horizontal = Sp.s5, vertical = Sp.s2), style = MaterialTheme.typography.titleMedium, color = T.text)
+            Text(if (cardsOnly) "Che carta vuoi aggiungere?" else "Che cosa vuoi aggiungere?", Modifier.padding(horizontal = Sp.s5, vertical = Sp.s2), style = MaterialTheme.typography.titleMedium, color = T.text)
             @Composable fun option(text: String, sub: String, icon: @Composable () -> Unit, go: () -> Unit) =
                 Row(Modifier.fillMaxWidth().clickable { onDismiss(); go() }.semantics { role = Role.Button }.padding(horizontal = Sp.s5, vertical = Sp.s3),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s4)) {
@@ -92,7 +93,7 @@ fun NewEntrySheet(model: AppModel, onDismiss: () -> Unit) {
                         Text(sub, color = T.muted, fontSize = 13.sp)
                     }
                 }
-            option("Password", "Accesso a un sito o a un servizio", {
+            if (!cardsOnly) option("Password", "Accesso a un sito o a un servizio", {
                 Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(T.accentSoft), contentAlignment = Alignment.Center) { Ico(Lu.Key, null, tint = T.accent) }
             }) { model.go(Screen.Edit(null)) }
             Card.TYPES.forEach { (key, label) ->
@@ -142,7 +143,7 @@ fun CardEditScreen(model: AppModel, id: String?, newType: String) {
     fun errFor(k: String) = err?.takeIf { it.first == k }?.let { short[k] ?: it.second }
 
     Column(Modifier.fillMaxSize().background(T.bg).imePadding()) {
-        TopBar(if (isNew) "Nuova carta" else "Modifica carta", exit) {
+        TopBar(if (isNew) "Nuova carta" else "Modifica carta", exit, backLabel = "Annulla") {
             TextButton({ save() }, Modifier.heightIn(min = 48.dp)) { Text("Salva", color = T.accentText, fontWeight = FontWeight.SemiBold) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4, vertical = Sp.s2),
@@ -182,19 +183,29 @@ fun CardEditScreen(model: AppModel, id: String?, newType: String) {
 
 /** Disegno della carta: numero mascherato salvo le ultime 4 cifre (intero solo se l'utente preme l'occhio). */
 @Composable
-fun CardFace(c: Card, revealed: Boolean) {
+fun CardFace(c: Card, revealed: Boolean, title: String? = null, fav: Boolean = false, onClick: (() -> Unit)? = null) {
     val digits = c.digits
     val shown = when { digits.isEmpty() -> "•••• •••• •••• ••••"; revealed -> Card.group(digits); else -> Card.masked(digits) }
     val desc = buildString {
+        if (!title.isNullOrBlank()) append("$title, ")
         append(c.typeLabel)
         if (c.last4.isNotEmpty()) append(" che termina con ${c.last4.toList().joinToString(" ")}")
         if (c.holder.isNotBlank()) append(", intestata a ${c.holder}")
         if (c.expiry.isNotBlank()) append(", scadenza ${c.expiry}")
     }
-    Box(Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1.7f).clip(RoundedCornerShape(18.dp)).background(cardBrush(c.type))
-        .clearAndSetSemantics { contentDescription = desc }.padding(Sp.s5)) {
-        Row(Modifier.fillMaxWidth().align(Alignment.TopStart), verticalAlignment = Alignment.CenterVertically) {
-            Text(c.typeLabel.uppercase(), Modifier.weight(1f), color = Color.White.copy(alpha = .8f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .8.sp)
+    val base = Modifier.fillMaxWidth().widthIn(max = 420.dp).aspectRatio(1.586f)
+        .shadow(if (onClick != null) 6.dp else 0.dp, RoundedCornerShape(Rad.card)).clip(RoundedCornerShape(Rad.card)).background(cardBrush(c.type))
+    Box((if (onClick != null) base.clickable(onClick = onClick) else base)
+        .clearAndSetSemantics { contentDescription = desc + (if (fav) ", preferita" else "") + (if (onClick != null) ". Apri il dettaglio" else ""); if (onClick != null) role = Role.Button }
+        .padding(Sp.s5)) {
+        Row(Modifier.fillMaxWidth().align(Alignment.TopStart), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                if (!title.isNullOrBlank()) Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // sotto il nome il tipo, oppure la banca se il nome dice già il tipo (es. «Carta di debito •••• 1111»)
+                val sub = if (!title.isNullOrBlank() && title.contains(c.typeLabel, ignoreCase = true) && c.bank.isNotBlank()) c.bank else c.typeLabel
+                Text(sub.uppercase(), color = Color.White.copy(alpha = .8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = .8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (fav) Ico(Lu.Star, null, Modifier.padding(end = Sp.s2), tint = Color.White, size = 18)
             Ico(Lu.CreditCard, null, tint = Color.White, size = 28)
         }
         Text(shown, Modifier.align(Alignment.CenterStart), color = Color.White, fontFamily = Mono, fontSize = 21.sp, maxLines = 1)

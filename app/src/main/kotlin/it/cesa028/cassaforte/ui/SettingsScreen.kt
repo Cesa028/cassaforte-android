@@ -85,7 +85,7 @@ fun SettingsScreen(model: AppModel, activity: FragmentActivity?, files: FileActi
     var confirmImport by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(T.bg)) {
-        TopBar("Impostazioni", { model.back() })
+        TopBar("Impostazioni", if (model.onTabRoot) null else ({ model.back() }))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4)) {
             SectionLabel("Aspetto", Modifier.padding(start = 0.dp))
             Panel { ChoiceRow("Tema", listOf("system" to "Come il sistema", "light" to "Chiaro", "dark" to "Scuro"), model.theme) { model.chooseTheme(it) } }

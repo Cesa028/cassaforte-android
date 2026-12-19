@@ -31,6 +31,7 @@ enum class Phase { Loading, NoVault, Locked, Unlocked }
 
 sealed interface Screen {
     data object Home : Screen
+    data object Cards : Screen
     data class Detail(val id: String) : Screen
     /** `cardType` (credit, debit, bancomat) solo per una carta nuova; una carta esistente si riconosce dalla voce. */
     data class Edit(val id: String?, val cardType: String? = null) : Screen
@@ -100,6 +101,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     fun go(s: Screen) { stack.add(s) }
     fun back(): Boolean { if (stack.size > 1) { stack.removeAt(stack.lastIndex); return true }; return false }
     fun resetNav() { stack.clear(); stack.add(Screen.Home) }
+    /** Schede della barra in basso: ognuna è la radice della propria pila. */
+    val tabs = listOf(Screen.Home, Screen.Cards, Screen.Generator, Screen.Settings)
+    val onTabRoot: Boolean get() = stack.size == 1 && stack[0] in tabs
+    fun tab(s: Screen) { if (stack.size != 1 || stack[0] != s) { stack.clear(); stack.add(s) } }
 
     // ---- blocco automatico ----
     fun touch() { lastActivity = System.currentTimeMillis() }

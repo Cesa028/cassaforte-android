@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,9 +54,10 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true) =
-    OutlinedButton(onClick, modifier.heightIn(min = 52.dp).fillMaxWidth(), enabled = enabled, shape = RoundedCornerShape(Rad.md),
-        border = BorderStroke(1.dp, if (danger) T.err.copy(alpha = .5f) else T.border),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) T.err else T.accentText)) {
+    Button(onClick, modifier.heightIn(min = 52.dp).fillMaxWidth(), enabled = enabled, shape = RoundedCornerShape(Rad.md),
+        elevation = null,
+        colors = ButtonDefaults.buttonColors(containerColor = if (danger) T.errBg else T.accentSoft, contentColor = if (danger) T.err else T.accentText,
+            disabledContainerColor = T.fill, disabledContentColor = T.muted)) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 
@@ -91,7 +94,7 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, modifier: Mo
         supportingText = (error ?: supporting)?.let { { Text(it) } },
         shape = RoundedCornerShape(Rad.md),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = T.accent, unfocusedBorderColor = T.border, focusedContainerColor = T.surf, unfocusedContainerColor = T.surf,
+            focusedBorderColor = T.accent, unfocusedBorderColor = Color.Transparent, focusedContainerColor = T.surf, unfocusedContainerColor = T.surf,
             focusedLabelColor = T.accentText, unfocusedLabelColor = T.muted, cursorColor = T.accent,
             focusedTextColor = T.text, unfocusedTextColor = T.text, errorBorderColor = T.err, errorSupportingTextColor = T.err),
     )
@@ -99,27 +102,67 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, modifier: Mo
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val m = modifier.fillMaxWidth().clip(RoundedCornerShape(Rad.md)).background(T.surf).border(1.dp, T.border, RoundedCornerShape(Rad.md))
+    val m = modifier.fillMaxWidth().clip(RoundedCornerShape(Rad.md)).background(T.surf)
     Column(if (onClick != null) m.clickable(onClick = onClick) else m, content = content)
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) =
-    Text(text.uppercase(), modifier.padding(start = Sp.s4, top = Sp.s5, bottom = Sp.s2), color = T.muted, fontSize = 12.sp,
-        fontWeight = FontWeight.SemiBold, letterSpacing = .6.sp)
+    Text(text.uppercase(), modifier.padding(start = Sp.s4, top = Sp.s5, bottom = Sp.s2), color = T.muted, fontSize = 13.sp, letterSpacing = .2.sp)
 
+/** Separatore sottile come nelle liste di iOS, rientrato dal bordo sinistro della cella. */
 @Composable
-fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(T.border))
+fun Divider(inset: androidx.compose.ui.unit.Dp = Sp.s4) =
+    Box(Modifier.fillMaxWidth().padding(start = inset).height(.6.dp).background(T.border))
 
-/** Barra superiore: indietro, titolo e azioni. Rispetta la barra di stato (schermo a bordo pieno). */
+/** Barra superiore come su iOS: riga con «‹ Indietro» e le azioni, poi il titolo grande (34 nelle schede principali,
+ *  28 nelle pagine aperte da lì). Rispetta la barra di stato (schermo a bordo pieno). */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().background(T.bg).statusBarsPadding().heightIn(min = 56.dp).padding(horizontal = Sp.s1),
-        verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconAction(Lu.Back, "Indietro", onBack, tint = T.text) else Spacer(Modifier.width(Sp.s3))
-        Text(title, Modifier.weight(1f).semantics { role = Role.Button; contentDescription = title }.padding(start = Sp.s2),
-            style = MaterialTheme.typography.titleLarge, color = T.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        actions()
+fun TopBar(title: String, onBack: (() -> Unit)?, backLabel: String = "Indietro", actions: @Composable RowScope.() -> Unit = {}) {
+    Column(Modifier.fillMaxWidth().background(T.bg).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Sp.s1), verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) Row(Modifier.clip(RoundedCornerShape(Rad.sm)).clickable(onClickLabel = backLabel, onClick = onBack)
+                .semantics { role = Role.Button; contentDescription = backLabel }.heightIn(min = 48.dp).padding(end = Sp.s3),
+                verticalAlignment = Alignment.CenterVertically) {
+                Ico(Lu.ChevronLeft, null, tint = T.accentText, size = 28)
+                Text(backLabel, color = T.accentText, style = MaterialTheme.typography.bodyLarge)
+            }
+            Spacer(Modifier.weight(1f))
+            actions()
+        }
+        Text(title, Modifier.fillMaxWidth().padding(start = Sp.s4, end = Sp.s4, bottom = Sp.s2).semantics { heading() },
+            style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
+            color = T.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Campo di ricerca grigio e arrotondato, come quello di iOS. */
+@Composable
+fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Cerca") {
+    androidx.compose.foundation.text.BasicTextField(value, onChange, modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = T.text),
+        cursorBrush = androidx.compose.ui.graphics.SolidColor(T.accent),
+        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search)) { inner ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(Rad.md)).background(T.fill).padding(start = Sp.s3),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s2)) {
+            Ico(Lu.Search, null, tint = T.muted, size = 18)
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text(placeholder, color = T.muted, style = MaterialTheme.typography.bodyLarge)
+                inner()
+            }
+            if (value.isNotEmpty()) IconAction(Lu.Close, "Cancella la ricerca", { onChange("") }) else Spacer(Modifier.width(Sp.s2))
+        }
+    }
+}
+
+/** Pillola di filtro: piena di blu quando è scelta (stato annunciato ai lettori di schermo). */
+@Composable
+fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(50)).background(if (selected) T.accent else T.surf)
+        .clickable(onClick = onClick).semantics { role = Role.Tab; this.selected = selected }.padding(horizontal = Sp.s4),
+        contentAlignment = Alignment.Center) {
+        Text(label, color = if (selected) T.onAccent else T.text, style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 

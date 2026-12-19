@@ -7,7 +7,8 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 - Sblocco con **master password** e, se vuoi, con **impronta o volto** (la password resta cifrata nel Keystore di Android).
 - Elenco con **ricerca** e **categorie**; i siti con più account sono una **cartella espandibile**.
 - Dettaglio con **copia** di utente, password e **codici di recupero** (segnabili come usati).
-- **Carte** di credito, di debito e bancomat (dalla 1.1.0, come Cassaforte per Windows 1.6): numero, intestatario, scadenza, CVC, PIN e Key6. Nell'elenco hanno un filtro a parte e un'icona colorata per tipo; nel dettaglio la carta è disegnata con il numero nascosto salvo le ultime 4 cifre, e numero, CVC, PIN e Key6 si mostrano con l'occhio. La ricerca trova nome, intestatario, banca e tipo, **mai il numero**.
+- **Interfaccia in stile iOS** (dalla 1.3.0): barra a schede in basso (Password, Carte, Generatore, Impostazioni), titoli grandi, liste raggruppate, tema chiaro e scuro.
+- **Carte** di credito, di debito e bancomat (dalla 1.1.0, come Cassaforte per Windows 1.6): numero, intestatario, scadenza, CVC, PIN e Key6. Dalla 1.3.0 hanno una scheda tutta loro, **Carte**, dove sono disegnate una sotto l'altra come in Wallet; nel dettaglio la carta è disegnata con il numero nascosto salvo le ultime 4 cifre, e numero, CVC, PIN e Key6 si mostrano con l'occhio. La ricerca trova nome, intestatario, banca e tipo, **mai il numero**.
 - Aggiungi (password o carta), modifica, elimina (con *Annulla*), preferiti, **generatore** di password con indicatore di robustezza.
 - **Blocco automatico** (inattività e uscita dall'app); **appunti svuotati dopo 30 s** e marcati come sensibili; **niente screenshot** né anteprime nelle app recenti.
 - **Importa / esporta / backup** con il selettore file di Android. La sincronizzazione col PC è **manuale** (cavo, Bluetooth, Drive o quello che preferisci: il file è comunque cifrato).

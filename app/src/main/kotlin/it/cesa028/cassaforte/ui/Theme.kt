@@ -17,27 +17,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
-/** Design token (gli stessi dell'app per Windows: stile Apple, accento #0071e3 chiaro / #0a84ff scuro). */
+/** Design token in stile iOS: sfondo raggruppato, celle bianche/grafite, blu di sistema. I testi secondari e gli accenti
+ *  sono un filo più scuri di quelli di Apple per restare sopra il contrasto 4.5:1. */
 data class Tokens(
     val dark: Boolean,
     val bg: Color, val surf: Color, val surf2: Color, val surf3: Color, val border: Color,
     val text: Color, val text2: Color, val muted: Color,
     val accent: Color, val onAccent: Color, val accentText: Color, val accentSoft: Color,
     val ok: Color, val err: Color, val warn: Color, val errBg: Color, val warnBg: Color,
+    val fill: Color, val bar: Color, val tabIdle: Color,
 )
 
 val LightTokens = Tokens(
-    dark = false, bg = Color(0xFFF5F5F7), surf = Color(0xFFFFFFFF), surf2 = Color(0xFFF2F2F7), surf3 = Color(0xFFE5E5EA), border = Color(0xFFE0E0E5),
-    text = Color(0xFF1D1D1F), text2 = Color(0xFF3A3A3C), muted = Color(0xFF68686E),
-    accent = Color(0xFF0071E3), onAccent = Color.White, accentText = Color(0xFF0066CC), accentSoft = Color(0x1F0071E3),
-    ok = Color(0xFF1F7A3A), err = Color(0xFFD70015), warn = Color(0xFFB25000), errBg = Color(0xFFFFF0F0), warnBg = Color(0x1AB25000),
+    dark = false, bg = Color(0xFFF2F2F7), surf = Color(0xFFFFFFFF), surf2 = Color(0xFFF2F2F7), surf3 = Color(0xFFE5E5EA), border = Color(0xFFD8D8DC),
+    text = Color(0xFF000000), text2 = Color(0xFF3A3A3C), muted = Color(0xFF6C6C70),
+    accent = Color(0xFF007AFF), onAccent = Color.White, accentText = Color(0xFF0066D6), accentSoft = Color(0x1F007AFF),
+    ok = Color(0xFF1F7A3A), err = Color(0xFFD70015), warn = Color(0xFFB25000), errBg = Color(0xFFFFEDEE), warnBg = Color(0x1AB25000),
+    fill = Color(0xFFE3E3E8), bar = Color(0xF7F9F9F9), tabIdle = Color(0xFF7C7C80),
 )
 
 val DarkTokens = Tokens(
-    dark = true, bg = Color(0xFF1C1C1E), surf = Color(0xFF2C2C2E), surf2 = Color(0xFF3A3A3C), surf3 = Color(0xFF48484A), border = Color(0xFF3A3A3C),
-    text = Color(0xFFF5F5F7), text2 = Color(0xFFD1D1D6), muted = Color(0xFFA0A0A8),
-    accent = Color(0xFF0A84FF), onAccent = Color.White, accentText = Color(0xFF64B0FF), accentSoft = Color(0x330A84FF),
+    dark = true, bg = Color(0xFF121214), surf = Color(0xFF212124), surf2 = Color(0xFF2C2C2E), surf3 = Color(0xFF3A3A3C), border = Color(0xFF38383A),
+    text = Color(0xFFFFFFFF), text2 = Color(0xFFD1D1D6), muted = Color(0xFF98989F),
+    accent = Color(0xFF0A84FF), onAccent = Color.White, accentText = Color(0xFF4DA3FF), accentSoft = Color(0x330A84FF),
     ok = Color(0xFF30D158), err = Color(0xFFFF453A), warn = Color(0xFFFF9F0A), errBg = Color(0xFF3B1F21), warnBg = Color(0x1AFF9F0A),
+    fill = Color(0xFF232326), bar = Color(0xF71A1A1D), tabIdle = Color(0xFF8D8D93),
 )
 
 val LocalTokens = staticCompositionLocalOf { LightTokens }
@@ -45,19 +49,23 @@ val T: Tokens @Composable get() = LocalTokens.current
 
 // Spaziature su griglia da 4 dp, raggi coerenti
 object Sp { val s1 = 4.dp; val s2 = 8.dp; val s3 = 12.dp; val s4 = 16.dp; val s5 = 20.dp; val s6 = 24.dp }
-object Rad { val sm = 8.dp; val md = 12.dp; val lg = 16.dp }
+object Rad { val sm = 8.dp; val md = 12.dp; val lg = 16.dp; val card = 16.dp }
 
 private val Sans = FontFamily.SansSerif
 val Mono = FontFamily.Monospace
 
+// Scala tipografica di iOS: titolo grande 34, titolo 28, intestazione 17, corpo 17, sottotitolo 15, nota 13
 private val Type = Typography(
-    headlineMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
+    headlineLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = (-0.4).sp),
+    headlineMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp, letterSpacing = (-0.3).sp),
     titleLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 24.sp),
-    bodyLarge = TextStyle(fontFamily = Sans, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = Sans, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+    titleMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontFamily = Sans, fontSize = 17.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontFamily = Sans, fontSize = 15.sp, lineHeight = 20.sp),
+    bodySmall = TextStyle(fontFamily = Sans, fontSize = 13.sp, lineHeight = 18.sp),
+    labelLarge = TextStyle(fontFamily = Sans, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
     labelMedium = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 12.sp),
+    labelSmall = TextStyle(fontFamily = Sans, fontWeight = FontWeight.Medium, fontSize = 10.sp),
 )
 
 @Composable
