@@ -16,9 +16,12 @@ object Scrypt {
         val v = IntArray(words * n)
         val x = IntArray(words)
         val y = IntArray(words)
-        for (i in 0 until p) romix(b, i * 128 * r, r, n, v, x, y)
-        v.fill(0)
-        return pbkdf2Once(password, b, dkLen)
+        try {
+            for (i in 0 until p) romix(b, i * 128 * r, r, n, v, x, y)
+            return pbkdf2Once(password, b, dkLen)
+        } finally {           // niente stato intermedio della derivazione lasciato in memoria
+            v.fill(0); x.fill(0); y.fill(0); b.fill(0)
+        }
     }
 
     /** PBKDF2-HMAC-SHA256 con una sola iterazione (è ciò che serve a scrypt). */

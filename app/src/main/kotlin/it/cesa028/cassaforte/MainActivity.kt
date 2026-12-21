@@ -2,6 +2,7 @@ package it.cesa028.cassaforte
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -52,6 +53,11 @@ class MainActivity : FragmentActivity() {
         // Niente schermate né anteprime nelle app recenti (le prove su emulatore usano la build debug).
         if (!BuildConfig.SCREENSHOTS_ALLOWED) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
+        // Anti-tapjacking: nessuna finestra di altre app sopra la Cassaforte (Android 12+); prima si scartano i tocchi coperti.
+        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        else window.decorView.filterTouchesWhenObscured = true
+        // Un APK di aggiornamento scaricato e non installato non resta in giro.
+        if (savedInstanceState == null) java.io.File(cacheDir, "update").listFiles()?.forEach { if (it.lastModified() < System.currentTimeMillis() - 86_400_000L) it.delete() }
         enableEdgeToEdge(SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
             SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT))
         setContent {

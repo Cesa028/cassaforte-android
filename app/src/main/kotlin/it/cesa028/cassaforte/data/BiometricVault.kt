@@ -95,6 +95,12 @@ class BiometricVault(private val prefs: Prefs) {
         if (bound) {
             b.setUserAuthenticationRequired(true).setInvalidatedByBiometricEnrollment(true)
             if (Build.VERSION.SDK_INT >= 30) b.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            // Chiave non legata alla biometria: almeno inutilizzabile a telefono bloccato.
+            b.setUnlockedDeviceRequired(true)
+            try {
+                return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(b.build()) }.generateKey()
+            } catch (e: Exception) { b.setUnlockedDeviceRequired(false) }   // alcuni telefoni non lo accettano
         }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(b.build()) }.generateKey()
     }
@@ -165,7 +171,9 @@ class BiometricVault(private val prefs: Prefs) {
                     val enc = c ?: cipher
                     val ct = enc.doFinal(master.toByteArray(Charsets.UTF_8))
                     prefs.bioBlob = pack(if (bound) "S" else "W", enc.iv, ct)
-                    done(true, null)
+                    // Chi ha scelto l'impronta deve sapere se il telefono non ha permesso di legarle la chiave.
+                    done(true, if (!face && !bound) "Sblocco con l'impronta attivato, ma con protezione ridotta: questo telefono non permette " +
+                        "di legare la chiave all'impronta (il controllo lo fa l'app). Dettagli in Impostazioni › Informazioni." else null)
                 } catch (e: Exception) { disable(); done(false, "Non sono riuscito a salvare la chiave. (${detail(e)})") }
             }, { msg -> disable(); done(false, msg) })
         } catch (e: Exception) {

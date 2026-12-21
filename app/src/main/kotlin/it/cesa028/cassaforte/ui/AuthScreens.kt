@@ -63,6 +63,8 @@ fun WelcomeScreen(model: AppModel, onImport: () -> Unit) {
 fun UnlockScreen(model: AppModel, activity: FragmentActivity?, onImport: () -> Unit) {
     var pw by remember { mutableStateOf("") }
     var forgot by remember { mutableStateOf(false) }
+    var confirmImport by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf(false) }
     val bioOn = remember(model.phase, model.bioEnabled) { activity != null && model.bio.enabled && model.bio.available(activity) }
     fun bioUnlock() {
         val a = activity ?: return
@@ -87,9 +89,17 @@ fun UnlockScreen(model: AppModel, activity: FragmentActivity?, onImport: () -> U
         PrimaryButton("Sblocca", { model.unlock(pw); pw = "" }, enabled = pw.isNotEmpty(), busy = model.busy)
         if (bioOn) SecondaryButton("Sblocca con impronta o volto", { bioUnlock() })
         LinkButton("Password dimenticata?", { forgot = true })
-        LinkButton("Importa un altro archivio", onImport)
+        LinkButton("Importa un altro archivio", { confirmImport = true })
+        if (model.hasReplaced) LinkButton("Ripristina l'archivio sostituito", { confirmRestore = true })
     }
     if (forgot) ForgotDialog(model, onDismiss = { forgot = false })
+    if (confirmImport) ConfirmDialog("Sostituire l'archivio?",
+        "L'archivio di questo telefono viene sostituito da quello che scegli e lo sblocco biometrico si disattiva. " +
+            "Quello attuale resta da parte: potrai ripristinarlo da qui.", "Scegli il file",
+        { confirmImport = false; onImport() }, { confirmImport = false })
+    if (confirmRestore) ConfirmDialog("Ripristinare l'archivio precedente?",
+        "Torna l'archivio che c'era prima dell'ultimo import, con la sua master password. Quello attuale viene sostituito.", "Ripristina",
+        { confirmRestore = false; model.restoreReplaced() }, { confirmRestore = false }, danger = true)
 }
 
 @Composable

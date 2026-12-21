@@ -14,6 +14,14 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
@@ -25,7 +33,15 @@ import java.io.File
 @Composable
 fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActions, copy: (String, String) -> Unit, onInstall: (File) -> Unit) {
     CassaforteTheme(model.theme) {
+      // Vetro: scelto nelle Impostazioni, da Android 12 (sfocatura) e non con «testo ad alto contrasto» (chi lo usa vuole colori pieni).
+      val highContrast = remember { runCatching { android.provider.Settings.Secure.getInt(activity.contentResolver, "high_text_contrast_enabled", 0) == 1 }.getOrDefault(false) }
+      val glass = model.glass && android.os.Build.VERSION.SDK_INT >= 31 && !highContrast
+      CompositionLocalProvider(LocalGlass provides glass) {
         val snack = remember { SnackbarHostState() }
+        val density = LocalDensity.current
+        var barH by remember { mutableStateOf(0.dp) }
+        var barTop by remember { mutableFloatStateOf(0f) }
+        val pageLayer = rememberGraphicsLayer()
         val dark = T.dark
         SideEffect {        // icone della barra di stato/navigazione leggibili nel tema scelto dall'app
             val bar = if (dark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -48,9 +64,14 @@ fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActio
                 Phase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = T.accent) }
                 Phase.NoVault -> WelcomeScreen(model, files::importVault)
                 Phase.Locked -> UnlockScreen(model, activity, files::importVault)
-                Phase.Unlocked -> Column(Modifier.fillMaxSize()) {
+                Phase.Unlocked -> Box(Modifier.fillMaxSize()) {
                   val tabbed = model.onTabRoot
-                  Box(Modifier.weight(1f).let { if (tabbed) it.consumeWindowInsets(WindowInsets.navigationBars) else it }) {
+                  // La pagina scorre sotto la barra delle schede: la si registra in un livello che la barra disegna sfocato.
+                  Box(Modifier.fillMaxSize().let { m -> if (tabbed && glass) m.drawWithContent {
+                      pageLayer.record { this@drawWithContent.drawContent() }
+                      drawLayer(pageLayer)
+                  } else m }) {
+                  CompositionLocalProvider(LocalBarInset provides if (tabbed) barH else 0.dp) {
                   when (val s = model.screen) {
                     Screen.Home -> HomeScreen(model, copy) { }
                     Screen.Cards -> CardsScreen(model, copy)
@@ -62,7 +83,10 @@ fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActio
                     Screen.About -> AboutScreen(model, onInstall)
                   }
                   }
-                  if (tabbed) TabBar(model)
+                  }
+                  if (tabbed) TabBar(model, if (glass) pageLayer else null, barTop, Modifier.align(Alignment.BottomCenter).onGloballyPositioned {
+                      barTop = it.positionInParent().y; barH = with(density) { it.size.height.toDp() }
+                  })
                 }
             }
             model.recoveryKeyToShow?.let { rk ->
@@ -70,20 +94,24 @@ fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActio
             }
             // Dopo la chiave di recupero (se c'è), la proposta di sblocco biometrico.
             if (model.recoveryKeyToShow == null && model.phase == Phase.Unlocked) BioOfferDialog(model, activity)
-            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (model.onTabRoot && model.phase == Phase.Unlocked) 64.dp else 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) { d ->
+            SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (model.onTabRoot && model.phase == Phase.Unlocked) barH + 8.dp else 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) { d ->
                 Snackbar(d, containerColor = T.surf3, contentColor = T.text, actionColor = T.accentText, shape = androidx.compose.foundation.shape.RoundedCornerShape(Rad.md))
             }
         }
     }
+  }
 }
 
 /** Barra a schede in basso, come su iOS: icona sopra, etichetta sotto, la scheda attiva in blu. */
 @Composable
-private fun TabBar(model: AppModel) {
+private fun TabBar(model: AppModel, backdrop: GraphicsLayer?, top: Float, modifier: Modifier) {
     val items = listOf(Triple(Screen.Home, "Password", Lu.Key), Triple(Screen.Cards, "Carte", Lu.CreditCard),
         Triple(Screen.Generator, "Generatore", Lu.Sparkles), Triple(Screen.Settings, "Impostazioni", Lu.Settings))
-    Column(Modifier.fillMaxWidth().background(T.bar)) {
-        Box(Modifier.fillMaxWidth().height(.6.dp).background(T.border))
+    Box(modifier.fillMaxWidth()) {
+      if (backdrop != null) Backdrop(backdrop, top)          // vetro: la pagina sotto, sfocata e curvata ai bordi
+      Column(Modifier.fillMaxWidth().background(if (backdrop != null) T.barGlass else T.bar.copy(alpha = 1f))) {
+        if (backdrop != null) Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(T.rimHi2, T.rimLo, T.rimHi))))
+        else Box(Modifier.fillMaxWidth().height(.6.dp).background(T.border))
         Row(Modifier.fillMaxWidth().navigationBarsPadding().selectableGroup()) {
             items.forEach { (s, label, icon) ->
                 val on = model.screen == s
@@ -97,4 +125,5 @@ private fun TabBar(model: AppModel) {
             }
         }
     }
+}
 }

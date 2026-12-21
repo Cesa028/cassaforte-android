@@ -75,12 +75,12 @@ fun HomeScreen(model: AppModel, copy: (String, String) -> Unit, onInstall: () ->
             shown.isEmpty() -> EmptyState(Lu.Search, "Nessun risultato", "Nessuna password corrisponde alla ricerca.", Modifier.padding(top = Sp.s6)) {
                 LinkButton("Azzera la ricerca", { query = ""; filter = "" })
             }
-            else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = Sp.s4, end = Sp.s4, bottom = Sp.s6)) {
+            else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = Sp.s4, end = Sp.s4, bottom = Sp.s6 + LocalBarInset.current)) {
                 itemsIndexed(shown, key = { _, e -> e.id }) { i, e ->
                     val r = Rad.md
                     val shape = RoundedCornerShape(topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp,
                         bottomStart = if (i == shown.lastIndex) r else 0.dp, bottomEnd = if (i == shown.lastIndex) r else 0.dp)
-                    Column(Modifier.fillMaxWidth().clip(shape).background(T.surf)) {
+                    Column(Modifier.fillMaxWidth().clip(shape).background(if (LocalGlass.current) T.glassTint else T.surf)) {
                         EntryRow(model, e, expanded[e.id] == true, { expanded[e.id] = !(expanded[e.id] ?: false) }, copy)
                         if (i < shown.lastIndex) Divider(72.dp)
                     }
@@ -139,7 +139,7 @@ fun CardsScreen(model: AppModel, copy: (String, String) -> Unit) {
         if (cards.isEmpty()) EmptyState(Lu.CreditCard, "Nessuna carta",
             "Salva qui carte di credito, di debito e bancomat: numero, scadenza, CVC e PIN restano cifrati come le password.", Modifier.padding(top = Sp.s6)) {
             PrimaryButton("Aggiungi una carta", { chooser = true }, Modifier.widthIn(max = 280.dp))
-        } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = Sp.s4, end = Sp.s4, top = Sp.s2, bottom = Sp.s6),
+        } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = Sp.s4, end = Sp.s4, top = Sp.s2, bottom = Sp.s6 + LocalBarInset.current),
             verticalArrangement = Arrangement.spacedBy(Sp.s4), horizontalAlignment = Alignment.CenterHorizontally) {
             items(cards, key = { it.id }) { e -> CardFace(e.card!!, false, title = e.title, fav = e.fav, onClick = { model.go(Screen.Detail(e.id)) }) }
             item { Text(if (cards.size == 1) "1 carta" else "${cards.size} carte", color = T.muted, style = MaterialTheme.typography.bodySmall) }

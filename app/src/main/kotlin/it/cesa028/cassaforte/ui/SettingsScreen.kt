@@ -86,9 +86,16 @@ fun SettingsScreen(model: AppModel, activity: FragmentActivity?, files: FileActi
 
     Column(Modifier.fillMaxSize().background(T.bg)) {
         TopBar("Impostazioni", if (model.onTabRoot) null else ({ model.back() }))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).bottomInset(Sp.s4).padding(horizontal = Sp.s4)) {
             SectionLabel("Aspetto", Modifier.padding(start = 0.dp))
-            Panel { ChoiceRow("Tema", listOf("system" to "Come il sistema", "light" to "Chiaro", "dark" to "Scuro"), model.theme) { model.chooseTheme(it) } }
+            Panel {
+                ChoiceRow("Tema", listOf("system" to "Come il sistema", "light" to "Chiaro", "dark" to "Scuro"), model.theme) { model.chooseTheme(it) }
+                Divider()
+                val canGlass = android.os.Build.VERSION.SDK_INT >= 31
+                SwitchRow("Effetto vetro", model.glass && canGlass, enabled = canGlass,
+                    supporting = if (canGlass) "Superfici traslucide e barra sfocata. Spento: colori pieni, più contrasto."
+                    else "Serve Android 12 o successivo: qui l'app usa colori pieni.") { model.chooseGlass(it) }
+            }
 
             SectionLabel("Sicurezza", Modifier.padding(start = 0.dp))
             Panel {

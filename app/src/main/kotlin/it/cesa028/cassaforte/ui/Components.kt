@@ -40,24 +40,32 @@ fun Ico(icon: ImageVector, desc: String?, modifier: Modifier = Modifier, tint: C
 
 /** Pulsante icona con area di tocco 48 dp e descrizione per i lettori di schermo. */
 @Composable
-fun IconAction(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color = T.muted, enabled: Boolean = true) =
-    IconButton(onClick, Modifier.size(48.dp), enabled = enabled) { Icon(icon, desc, Modifier.size(22.dp), if (enabled) tint else tint.copy(alpha = .4f)) }
+fun IconAction(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color = T.muted, enabled: Boolean = true) {
+    if (LocalInTopBar.current) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {      // bottone di vetro nella barra
+        IconButton(onClick, Modifier.size(42.dp).glass(CircleShape, fallback = Color.Transparent), enabled = enabled) {
+            Icon(icon, desc, Modifier.size(21.dp), if (enabled) tint else tint.copy(alpha = .4f))
+        }
+    } else IconButton(onClick, Modifier.size(48.dp), enabled = enabled) { Icon(icon, desc, Modifier.size(22.dp), if (enabled) tint else tint.copy(alpha = .4f)) }
+}
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false) =
-    Button(onClick, modifier.heightIn(min = 52.dp).fillMaxWidth(), enabled = enabled && !busy, shape = RoundedCornerShape(Rad.md),
-        colors = ButtonDefaults.buttonColors(containerColor = T.accent, contentColor = T.onAccent,
-            disabledContainerColor = T.accent.copy(alpha = .35f), disabledContentColor = T.onAccent.copy(alpha = .8f))) {
+    Button(onClick, modifier.heightIn(min = 52.dp).fillMaxWidth()
+        .glass(RoundedCornerShape(Rad.md), tint = if (enabled || busy) T.accent else T.fill, fallback = if (enabled || busy) T.accent else T.fill),
+        enabled = enabled && !busy, shape = RoundedCornerShape(Rad.md),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = T.onAccent,
+            disabledContainerColor = Color.Transparent, disabledContentColor = if (busy) T.onAccent else T.muted)) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = T.onAccent, strokeWidth = 2.dp)
         else Text(text, style = MaterialTheme.typography.labelLarge)
     }
 
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, danger: Boolean = false, enabled: Boolean = true) =
-    Button(onClick, modifier.heightIn(min = 52.dp).fillMaxWidth(), enabled = enabled, shape = RoundedCornerShape(Rad.md),
-        elevation = null,
-        colors = ButtonDefaults.buttonColors(containerColor = if (danger) T.errBg else T.accentSoft, contentColor = if (danger) T.err else T.accentText,
-            disabledContainerColor = T.fill, disabledContentColor = T.muted)) {
+    Button(onClick, modifier.heightIn(min = 52.dp).fillMaxWidth()
+        .glass(RoundedCornerShape(Rad.md), tint = if (!enabled) T.fill else if (danger) T.errBg else T.accentSoft, fallback = if (!enabled) T.fill else if (danger) T.errBg else T.accentSoft),
+        enabled = enabled, shape = RoundedCornerShape(Rad.md), elevation = null,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = if (danger) T.err else T.accentText,
+            disabledContainerColor = Color.Transparent, disabledContentColor = T.muted)) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 
@@ -102,7 +110,7 @@ fun Field(value: String, onChange: (String) -> Unit, label: String, modifier: Mo
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val m = modifier.fillMaxWidth().clip(RoundedCornerShape(Rad.md)).background(T.surf)
+    val m = modifier.fillMaxWidth().glass(RoundedCornerShape(Rad.md))
     Column(if (onClick != null) m.clickable(onClick = onClick) else m, content = content)
 }
 
@@ -121,14 +129,15 @@ fun Divider(inset: androidx.compose.ui.unit.Dp = Sp.s4) =
 fun TopBar(title: String, onBack: (() -> Unit)?, backLabel: String = "Indietro", actions: @Composable RowScope.() -> Unit = {}) {
     Column(Modifier.fillMaxWidth().background(T.bg).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = Sp.s1), verticalAlignment = Alignment.CenterVertically) {
-            if (onBack != null) Row(Modifier.clip(RoundedCornerShape(Rad.sm)).clickable(onClickLabel = backLabel, onClick = onBack)
-                .semantics { role = Role.Button; contentDescription = backLabel }.heightIn(min = 48.dp).padding(end = Sp.s3),
+            if (onBack != null) Row(Modifier.padding(start = Sp.s2).heightIn(min = 48.dp).padding(vertical = 3.dp)
+                .glass(RoundedCornerShape(50), fallback = Color.Transparent).clickable(onClickLabel = backLabel, onClick = onBack)
+                .semantics { role = Role.Button; contentDescription = backLabel }.padding(start = Sp.s1, end = Sp.s3),
                 verticalAlignment = Alignment.CenterVertically) {
                 Ico(Lu.ChevronLeft, null, tint = T.accentText, size = 28)
                 Text(backLabel, color = T.accentText, style = MaterialTheme.typography.bodyLarge)
             }
             Spacer(Modifier.weight(1f))
-            actions()
+            CompositionLocalProvider(LocalInTopBar provides true) { actions() }
         }
         Text(title, Modifier.fillMaxWidth().padding(start = Sp.s4, end = Sp.s4, bottom = Sp.s2).semantics { heading() },
             style = if (onBack == null) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium,
@@ -143,7 +152,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = 
         singleLine = true, textStyle = MaterialTheme.typography.bodyLarge.copy(color = T.text),
         cursorBrush = androidx.compose.ui.graphics.SolidColor(T.accent),
         keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search)) { inner ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(Rad.md)).background(T.fill).padding(start = Sp.s3),
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).glass(RoundedCornerShape(Rad.md), fallback = T.fill).padding(start = Sp.s3),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Sp.s2)) {
             Ico(Lu.Search, null, tint = T.muted, size = 18)
             Box(Modifier.weight(1f)) {
@@ -158,7 +167,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier = 
 /** Pillola di filtro: piena di blu quando è scelta (stato annunciato ai lettori di schermo). */
 @Composable
 fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(50)).background(if (selected) T.accent else T.surf)
+    Box(Modifier.heightIn(min = 36.dp).glass(RoundedCornerShape(50), tint = if (selected) T.accent else T.glassTint, fallback = if (selected) T.accent else T.surf)
         .clickable(onClick = onClick).semantics { role = Role.Tab; this.selected = selected }.padding(horizontal = Sp.s4),
         contentAlignment = Alignment.Center) {
         Text(label, color = if (selected) T.onAccent else T.text, style = MaterialTheme.typography.bodyMedium,

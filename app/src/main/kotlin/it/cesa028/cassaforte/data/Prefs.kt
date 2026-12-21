@@ -22,6 +22,9 @@ class Prefs(ctx: Context) {
     var showIcons: Boolean
         get() = sp.getBoolean("show_icons", true)
         set(v) = sp.edit().putBoolean("show_icons", v).apply()
+    var glass: Boolean                      // effetto vetro (si spegne per colori pieni)
+        get() = sp.getBoolean("glass", true)
+        set(v) = sp.edit().putBoolean("glass", v).apply()
     var checkUpdates: Boolean
         get() = sp.getBoolean("check_updates", true)
         set(v) = sp.edit().putBoolean("check_updates", v).apply()

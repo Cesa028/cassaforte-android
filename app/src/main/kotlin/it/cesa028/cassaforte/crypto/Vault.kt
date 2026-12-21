@@ -77,10 +77,13 @@ object VaultFormat {
 
     fun derive(secret: String, k: Kdf): ByteArray {
         if (secret.isEmpty()) throw WrongPassword()
+        val pw = secret.toByteArray(Charsets.UTF_8)
         try {
-            return Scrypt.derive(secret.toByteArray(Charsets.UTF_8), k.salt, k.n, k.r, k.p)
+            return Scrypt.derive(pw, k.salt, k.n, k.r, k.p)
         } catch (e: OutOfMemoryError) {
             throw CorruptVault("Memoria insufficiente per aprire questo archivio.", e)
+        } finally {
+            pw.fill(0)
         }
     }
 
@@ -154,7 +157,7 @@ class Vault(val file: File) {
         }
     }
 
-    fun hasRecoveryWrap(): Boolean = try {
+    @Synchronized fun hasRecoveryWrap(): Boolean = try {
         readDoc().optJSONObject("wraps")?.optJSONObject("recovery") != null
     } catch (e: VaultException) {
         false
@@ -173,6 +176,7 @@ class Vault(val file: File) {
             val rn = VaultFormat.randomBytes(12)
             rwrap = JSONObject().put("kdf", kdf).put("nonce", VaultFormat.b64(rn))
                 .put("data", VaultFormat.b64(VaultFormat.encrypt(kek, rn, newDk, VaultFormat.AAD_RECOVERY)))
+            kek.fill(0)
         }
         dk = newDk
     }
@@ -192,7 +196,7 @@ class Vault(val file: File) {
         backupFile.delete()          // la copia precedente è avvolta con la VECCHIA password/chiave
     }
 
-    fun create(master: String) {
+    @Synchronized fun create(master: String) {
         newMasterKdf(master)
         recoveryKey = VaultFormat.generateRecoveryKey()
         entries = ArrayList(); icons = JSONObject(); payloadExtra = JSONObject()
@@ -218,7 +222,7 @@ class Vault(val file: File) {
         }
     }
 
-    fun unlock(master: String) {
+    @Synchronized fun unlock(master: String) {
         val doc = readDoc()
         when (doc.opt("format")) {
             VaultFormat.FORMAT -> {}
@@ -246,7 +250,7 @@ class Vault(val file: File) {
     }
 
     /** Password dimenticata: apre con la chiave di recupero e imposta una nuova master password. */
-    fun resetWithRecovery(recoveryKeyText: String, newMaster: String) {
+    @Synchronized fun resetWithRecovery(recoveryKeyText: String, newMaster: String) {
         val doc = readDoc()
         if (doc.opt("format") != VaultFormat.FORMAT) throw VaultException("Questo archivio non ha una chiave di recupero.")
         val rw = doc.optJSONObject("wraps")?.optJSONObject("recovery")
@@ -262,37 +266,40 @@ class Vault(val file: File) {
         } catch (e: Exception) {
             throw CorruptVault(cause = e)
         }
-        val key = VaultFormat.decrypt(VaultFormat.derive(norm, kdf), nonce, data, VaultFormat.AAD_RECOVERY) ?: throw WrongRecoveryKey()
+        val rkek = VaultFormat.derive(norm, kdf)
+        val key = try { VaultFormat.decrypt(rkek, nonce, data, VaultFormat.AAD_RECOVERY) } finally { rkek.fill(0) } ?: throw WrongRecoveryKey()
         loadPayload(doc, key)
         rotate(newMaster = newMaster)
     }
 
-    fun lock() {
+    @Synchronized fun lock() {
         dk?.fill(0); mkek?.fill(0)
         dk = null; mkek = null; mwrap = null; rwrap = null; recoveryKey = null
         entries = ArrayList(); icons = JSONObject(); payloadExtra = JSONObject()
     }
 
-    fun verify(master: String): Boolean {
+    @Synchronized fun verify(master: String): Boolean {
         val k = VaultFormat.derive(master, VaultFormat.checkKdf(mkdf))
         return MessageDigest.isEqual(k, mkek)
     }
 
-    fun changeMaster(newMaster: String) = rotate(newMaster = newMaster)
+    @Synchronized fun changeMaster(newMaster: String) = rotate(newMaster = newMaster)
 
-    fun newRecoveryKey(): String {
+    @Synchronized fun newRecoveryKey(): String {
         rotate(newRecovery = true)
         return recoveryKey!!
     }
 
-    fun save() {
+    @Synchronized fun save() {
+        // Sotto lo stesso lucchetto di lock(): non può mai scrivere un archivio senza wrap o con la chiave azzerata.
         val key = dk ?: throw VaultException("Archivio bloccato.")
+        val wrap = mwrap ?: throw VaultException("Archivio bloccato.")
         val nonce = VaultFormat.randomBytes(12)
         val payload = JSONObject(payloadExtra.toString())
         payload.put("entries", JSONArray().apply { entries.forEach { put(it.toJson()) } })
         payload.put("recovery_key", recoveryKey ?: JSONObject.NULL)
         payload.put("icons", icons)
-        val wraps = JSONObject().put("master", mwrap)
+        val wraps = JSONObject().put("master", wrap)
         rwrap?.let { wraps.put("recovery", it) }
         val doc = JSONObject().put("format", VaultFormat.FORMAT).put("app", "cassaforte").put("wraps", wraps)
             .put("nonce", VaultFormat.b64(nonce))
@@ -301,7 +308,7 @@ class Vault(val file: File) {
     }
 
     /** Scrive su file temporaneo, ne forza la scrittura su disco, conserva l'ultima versione valida in .bak e sostituisce. */
-    fun writeAtomically(bytes: ByteArray) {
+    @Synchronized fun writeAtomically(bytes: ByteArray) {
         file.parentFile?.mkdirs()
         val tmp = File(file.path + ".tmp")
         FileOutputStream(tmp).use { it.write(bytes); it.flush(); it.fd.sync() }
@@ -309,31 +316,31 @@ class Vault(val file: File) {
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
-    fun restoreBackup() {
+    @Synchronized fun restoreBackup() {
         Files.copy(backupFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
     // ---- voci ----
     fun categories(): List<String> = entries.map { it.category }.filter { it.isNotEmpty() }.distinct().sortedBy { it.lowercase() }
 
-    fun add(e: Entry) { entries.add(e); save() }
+    @Synchronized fun add(e: Entry) { entries.add(e); save() }
 
-    fun update(e: Entry) {
+    @Synchronized fun update(e: Entry) {
         val i = entries.indexOfFirst { it.id == e.id }
         if (i >= 0) entries[i] = e.copy(modified = System.currentTimeMillis() / 1000.0)
         save()
     }
 
-    fun remove(id: String): Int {
+    @Synchronized fun remove(id: String): Int {
         val i = entries.indexOfFirst { it.id == id }
         if (i >= 0) entries.removeAt(i)
         save()
         return i
     }
 
-    fun insert(i: Int, e: Entry) { entries.add(i.coerceIn(0, entries.size), e); save() }
+    @Synchronized fun insert(i: Int, e: Entry) { entries.add(i.coerceIn(0, entries.size), e); save() }
 
-    fun putIcon(host: String, png: ByteArray?) {
+    @Synchronized fun putIcon(host: String, png: ByteArray?) {
         icons.put(host, JSONObject().put("png", if (png != null) VaultFormat.b64(png) else "").put("t", System.currentTimeMillis() / 1000))
     }
 }

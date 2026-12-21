@@ -26,6 +26,8 @@ data class Tokens(
     val accent: Color, val onAccent: Color, val accentText: Color, val accentSoft: Color,
     val ok: Color, val err: Color, val warn: Color, val errBg: Color, val warnBg: Color,
     val fill: Color, val bar: Color, val tabIdle: Color,
+    // vetro: tinta delle superfici e della barra, bagliore interno, bordo di luce (chiaro / spento / chiaro)
+    val glassTint: Color, val barGlass: Color, val glassGlow: Color, val rimHi: Color, val rimLo: Color, val rimHi2: Color,
 )
 
 val LightTokens = Tokens(
@@ -33,7 +35,9 @@ val LightTokens = Tokens(
     text = Color(0xFF000000), text2 = Color(0xFF3A3A3C), muted = Color(0xFF6C6C70),
     accent = Color(0xFF007AFF), onAccent = Color.White, accentText = Color(0xFF0066D6), accentSoft = Color(0x1F007AFF),
     ok = Color(0xFF1F7A3A), err = Color(0xFFD70015), warn = Color(0xFFB25000), errBg = Color(0xFFFFEDEE), warnBg = Color(0x1AB25000),
-    fill = Color(0xFFE3E3E8), bar = Color(0xF7F9F9F9), tabIdle = Color(0xFF7C7C80),
+    fill = Color(0xFFE3E3E8), bar = Color(0xF7F9F9F9), tabIdle = Color(0xFF6E6E73),
+    glassTint = Color(0xB3FFFFFF), barGlass = Color(0xB8F9F9FB), glassGlow = Color(0x8CFFFFFF),
+    rimHi = Color(0xFFFFFFFF), rimLo = Color(0x12000000), rimHi2 = Color(0xCCFFFFFF),
 )
 
 val DarkTokens = Tokens(
@@ -42,6 +46,8 @@ val DarkTokens = Tokens(
     accent = Color(0xFF0A84FF), onAccent = Color.White, accentText = Color(0xFF4DA3FF), accentSoft = Color(0x330A84FF),
     ok = Color(0xFF30D158), err = Color(0xFFFF453A), warn = Color(0xFFFF9F0A), errBg = Color(0xFF3B1F21), warnBg = Color(0x1AFF9F0A),
     fill = Color(0xFF232326), bar = Color(0xF71A1A1D), tabIdle = Color(0xFF8D8D93),
+    glassTint = Color(0x14FFFFFF), barGlass = Color(0xB31C1C1F), glassGlow = Color(0x10FFFFFF),
+    rimHi = Color(0x4DFFFFFF), rimLo = Color(0x0AFFFFFF), rimHi2 = Color(0x29FFFFFF),
 )
 
 val LocalTokens = staticCompositionLocalOf { LightTokens }

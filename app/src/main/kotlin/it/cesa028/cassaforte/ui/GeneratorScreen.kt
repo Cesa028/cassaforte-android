@@ -1,5 +1,6 @@
 package it.cesa028.cassaforte.ui
 
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +34,7 @@ fun GeneratorScreen(model: AppModel, copy: (String, String) -> Unit) {
     LaunchedEffect(length, lower, upper, digits, symbols, amb) { regen() }
     Column(Modifier.fillMaxSize().background(T.bg)) {
         TopBar("Generatore", if (model.onTabRoot) null else ({ model.back() }))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = Sp.s4, vertical = Sp.s2),
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).bottomInset(Sp.s4).padding(horizontal = Sp.s4, vertical = Sp.s2),
             verticalArrangement = Arrangement.spacedBy(Sp.s3)) {
             Text(pw, Modifier.fillMaxWidth().clip(RoundedCornerShape(Rad.md)).background(T.surf).padding(Sp.s5),
                 fontFamily = Mono, fontSize = 22.sp, lineHeight = 30.sp, color = T.text, textAlign = TextAlign.Center)
@@ -58,12 +59,14 @@ fun GeneratorScreen(model: AppModel, copy: (String, String) -> Unit) {
 
 @Composable
 fun SwitchRow(text: String, checked: Boolean, enabled: Boolean = true, supporting: String? = null, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Sp.s4, vertical = Sp.s2), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp)
+        .toggleable(checked, enabled = enabled, role = androidx.compose.ui.semantics.Role.Switch, onValueChange = onChange)
+        .padding(horizontal = Sp.s4, vertical = Sp.s2), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(text, color = if (enabled) T.text else T.muted)
             if (supporting != null) Text(supporting, color = T.muted, fontSize = 13.sp)
         }
-        Switch(checked, onChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = T.accent, checkedThumbColor = T.onAccent,
+        Switch(checked, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = T.accent, checkedThumbColor = T.onAccent,
             uncheckedTrackColor = T.surf3, uncheckedThumbColor = T.surf, uncheckedBorderColor = T.surf3))
     }
 }

@@ -8,9 +8,10 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 - Elenco con **ricerca** e **categorie**; i siti con più account sono una **cartella espandibile**.
 - Dettaglio con **copia** di utente, password e **codici di recupero** (segnabili come usati).
 - **Interfaccia in stile iOS** (dalla 1.3.0): barra a schede in basso (Password, Carte, Generatore, Impostazioni), titoli grandi, liste raggruppate, tema chiaro e scuro.
+- **Effetto vetro** (dalla 1.4.0, Android 12+): barra a schede sfocata con leggera lente sui bordi, pannelli e pulsanti traslucidi con bordo di luce. Si spegne in Impostazioni › Aspetto (colori pieni) e si spegne da solo con il «testo ad alto contrasto» di Android.
 - **Carte** di credito, di debito e bancomat (dalla 1.1.0, come Cassaforte per Windows 1.6): numero, intestatario, scadenza, CVC, PIN e Key6. Dalla 1.3.0 hanno una scheda tutta loro, **Carte**, dove sono disegnate una sotto l'altra come in Wallet; nel dettaglio la carta è disegnata con il numero nascosto salvo le ultime 4 cifre, e numero, CVC, PIN e Key6 si mostrano con l'occhio. La ricerca trova nome, intestatario, banca e tipo, **mai il numero**.
 - Aggiungi (password o carta), modifica, elimina (con *Annulla*), preferiti, **generatore** di password con indicatore di robustezza.
-- **Blocco automatico** (inattività e uscita dall'app); **appunti svuotati dopo 30 s** e marcati come sensibili; **niente screenshot** né anteprime nelle app recenti.
+- **Blocco automatico** (inattività e uscita dall'app); **appunti svuotati dopo 30 s** e marcati come sensibili; **niente screenshot** né anteprime nelle app recenti; nessuna finestra di altre app sopra la Cassaforte. Importare un archivio chiede conferma e quello sostituito resta ripristinabile.
 - **Importa / esporta / backup** con il selettore file di Android. La sincronizzazione col PC è **manuale** (cavo, Bluetooth, Drive o quello che preferisci: il file è comunque cifrato).
 - **Password dimenticata?** si riapre con la **chiave di recupero** (30 caratteri, mostrata una sola volta alla creazione).
 - **Icone dei siti**: scaricate dal sito stesso (solo HTTPS, solo indirizzi pubblici) e salvate cifrate dentro l'archivio. Si disattivano nelle Impostazioni.

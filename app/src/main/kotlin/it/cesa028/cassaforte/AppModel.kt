@@ -109,29 +109,37 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     // ---- blocco automatico ----
     fun touch() { lastActivity = System.currentTimeMillis() }
 
+    /** Fuori dall'app per una finestra di sistema aperta da noi (selettore file, impostazioni): tolleranza, ma con un tetto. */
+    private var externalAway = false
+    private fun awayLimitMs() = (if (externalAway) maxOf(prefs.backgroundLockSec, EXTERNAL_UI_GRACE_SEC) else prefs.backgroundLockSec) * 1000L
+
     private fun checkAutoLock() {
         if (phase != Phase.Unlocked) return
         val now = System.currentTimeMillis()
         if (backgroundSince != 0L) {
-            if (now - backgroundSince >= prefs.backgroundLockSec * 1000L) lock()
-        } else if (prefs.autolockMin > 0 && now - lastActivity >= prefs.autolockMin * 60_000L && !externalUiOpen) lock()
+            if (now - backgroundSince >= awayLimitMs()) lock()
+        } else if (prefs.autolockMin > 0 && now - lastActivity >= prefs.autolockMin * 60_000L &&
+            (!externalUiOpen || now - lastActivity >= EXTERNAL_UI_GRACE_SEC * 1000L)) lock()
     }
 
     fun onAppStopped() {
-        if (externalUiOpen || phase != Phase.Unlocked) return
+        if (phase != Phase.Unlocked) return
+        // Si registra sempre l'uscita: anche da una finestra esterna l'utente può premere Home e andarsene.
         backgroundSince = System.currentTimeMillis()
-        if (prefs.backgroundLockSec == 0) lock()
+        externalAway = externalUiOpen
+        if (!externalUiOpen && prefs.backgroundLockSec == 0) lock()
     }
 
     fun onAppStarted() {
         // Non si riarma se si torna dalla finestra biometrica appena chiusa (altrimenti si riaprirebbe all'infinito).
         if (!bioPrompting && System.currentTimeMillis() - bioPromptEnded > 1500) autoBioArmed = true
-        externalUiOpen = false
         if (backgroundSince != 0L) {
             val away = System.currentTimeMillis() - backgroundSince
+            val limit = awayLimitMs()
             backgroundSince = 0L
-            if (phase == Phase.Unlocked && away >= prefs.backgroundLockSec * 1000L) lock()
+            if (phase == Phase.Unlocked && away >= limit) lock()
         }
+        externalUiOpen = false; externalAway = false
         touch()
         maybeCheckUpdates()
     }
@@ -140,7 +148,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         prefs.bioAsked = true
         bio.enable(activity, master, face) { ok, msg ->
             bioEnabled = bio.enabled
-            if (ok) toast(if (face) "Sblocco con il volto attivato." else "Sblocco con l'impronta attivato.")
+            if (ok) toast(msg ?: if (face) "Sblocco con il volto attivato." else "Sblocco con l'impronta attivato.", msg != null)
             else if (msg != null) toast(msg, true)
         }
     }
@@ -295,10 +303,39 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 ?: throw java.io.IOException()
             if (bytes.size > VaultFormat.MAX_FILE) throw CorruptVault("Il file è troppo grande per essere un archivio.")
             VaultFormat.validateFile(bytes)
-            mutex.withLock { if (vault.unlocked) vault.lock(); vault.writeAtomically(bytes) }
+            mutex.withLock {
+                if (vault.unlocked) vault.lock()
+                // L'archivio sostituito non si perde: resta da parte finché non lo si ripristina o non si importa ancora.
+                val cur = File(ctx.filesDir, "cassaforte.vault")
+                if (cur.isFile) cur.copyTo(replacedFile, overwrite = true)
+                vault.writeAtomically(bytes)
+            }
+            hasReplaced = replacedFile.isFile
             disableBio()
             lock(); refreshPhase()
             toast("Archivio importato. Inserisci la sua master password.")
+        } catch (e: Throwable) { toast(fail(e), true) } finally { busy = false }
+    }
+
+    /** Copia dell'archivio sostituito dall'ultimo import (cifrata come l'originale). */
+    private val replacedFile get() = File(getApplication<Application>().filesDir, "cassaforte.vault.replaced")
+    var hasReplaced by mutableStateOf(File(app.filesDir, "cassaforte.vault.replaced").isFile); private set
+
+    /** Rimette l'archivio che c'era prima dell'ultimo import. */
+    fun restoreReplaced() = viewModelScope.launch(Dispatchers.Default) {
+        busy = true
+        try {
+            mutex.withLock {
+                val bytes = replacedFile.readBytes()
+                VaultFormat.validateFile(bytes)
+                if (vault.unlocked) vault.lock()
+                vault.writeAtomically(bytes)
+                replacedFile.delete()
+            }
+            hasReplaced = false
+            disableBio()
+            lock(); refreshPhase()
+            toast("Archivio precedente ripristinato. Inserisci la sua master password.")
         } catch (e: Throwable) { toast(fail(e), true) } finally { busy = false }
     }
 
@@ -340,6 +377,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---- impostazioni ----
     fun chooseTheme(t: String) { prefs.theme = t; theme = t }
+    var glass by mutableStateOf(prefs.glass); private set
+    fun chooseGlass(on: Boolean) { prefs.glass = on; glass = on }
 
     // ---- aggiornamenti ----
     /** A ogni apertura, come sul PC. Un minimo di 5 minuti tra due controlli evita di superare i limiti di GitHub
@@ -399,3 +438,6 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 }
+
+/** Tetto (secondi) alla tolleranza per le finestre di sistema aperte dall'app. */
+private const val EXTERNAL_UI_GRACE_SEC = 300

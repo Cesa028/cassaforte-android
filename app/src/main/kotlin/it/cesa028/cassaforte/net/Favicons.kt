@@ -41,6 +41,8 @@ object Favicons {
         if (a is Inet6Address) {
             if ((b[0] and 0xfe) == 0xfc) return false                        // unique local fc00::/7
             if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) return false   // documentazione
+            if (b[0] == 0x20 && b[1] == 0x02) return false                                     // 6to4 (2002::/16): IPv4 dentro
+            if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b) return false     // NAT64 64:ff9b::/96
             if (b.take(10).all { it == 0 } && b[10] == 0xff && b[11] == 0xff)                // ::ffff:a.b.c.d
                 return isGlobal(InetAddress.getByAddress(byteArrayOf(b[12].toByte(), b[13].toByte(), b[14].toByte(), b[15].toByte())))
             if (b.take(12).all { it == 0 }) return false                     // ::/96 e ::1
@@ -120,12 +122,21 @@ object Favicons {
         return found.sortedWith(compareBy({ it.a }, { it.b }, { it.url })).map { it.url }
     }
 
+    /** Riduzione in decodifica (potenza di 2): il lato più lungo resta almeno il doppio dell'icona. */
+    fun sampleSize(w: Int, h: Int): Int {
+        var sample = 1
+        while (maxOf(w, h) / (sample * 2) >= ICON_PX * 2) sample *= 2
+        return sample
+    }
+
     /** Decodifica e riduce a PNG 64 px; null se non è un'immagine valida o è troppo piccola. */
     fun toPng(data: ByteArray): ByteArray? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
         if (bounds.outWidth < 16 || bounds.outHeight < 16 || bounds.outWidth > 4096 || bounds.outHeight > 4096) return null
-        val bmp = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return null
+        // Mai a piena risoluzione: un'immagine enorme e leggera (una «bomba») esaurirebbe la memoria.
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight) }
+        val bmp = BitmapFactory.decodeByteArray(data, 0, data.size, opts) ?: return null
         val s = ICON_PX.toFloat() / maxOf(bmp.width, bmp.height)
         val scaled = Bitmap.createScaledBitmap(bmp, maxOf(1, (bmp.width * s).toInt()), maxOf(1, (bmp.height * s).toInt()), true)
         val out = ByteArrayOutputStream()
@@ -145,7 +156,7 @@ object Favicons {
         for (u in urls.take(5)) {
             try {
                 toPng(get(u, MAX_IMAGE))?.let { return it }
-            } catch (e: Exception) { continue }
+            } catch (e: Exception) { continue } catch (e: OutOfMemoryError) { continue }
         }
         return null
     }

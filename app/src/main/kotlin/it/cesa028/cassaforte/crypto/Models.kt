@@ -15,6 +15,9 @@ data class Account(
     val codes: List<RecoveryCode> = emptyList(),
     val extra: JSONObject = JSONObject(),
 ) {
+    /** Mai la password nei log o nei messaggi d'errore. */
+    override fun toString() = "Account($id)"
+
     fun toJson(): JSONObject {
         val o = JSONObject(extra.toString())
         o.put("id", id); o.put("label", label); o.put("username", username); o.put("password", password)
