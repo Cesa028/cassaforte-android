@@ -42,7 +42,9 @@ fun Ico(icon: ImageVector, desc: String?, modifier: Modifier = Modifier, tint: C
 @Composable
 fun IconAction(icon: ImageVector, desc: String, onClick: () -> Unit, tint: Color = T.muted, enabled: Boolean = true) {
     if (LocalInTopBar.current) Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {      // bottone di vetro nella barra
-        IconButton(onClick, Modifier.size(42.dp).glass(CircleShape, fallback = Color.Transparent), enabled = enabled) {
+        // Il cerchio è disegnato a parte: IconButton si allarga sempre a 48 dp e i cerchi vicini si toccherebbero.
+        Box(Modifier.size(40.dp).glass(CircleShape, fallback = Color.Transparent))
+        IconButton(onClick, Modifier.size(48.dp), enabled = enabled) {
             Icon(icon, desc, Modifier.size(21.dp), if (enabled) tint else tint.copy(alpha = .4f))
         }
     } else IconButton(onClick, Modifier.size(48.dp), enabled = enabled) { Icon(icon, desc, Modifier.size(22.dp), if (enabled) tint else tint.copy(alpha = .4f)) }
