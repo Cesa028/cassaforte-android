@@ -13,7 +13,7 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 - Aggiungi (password o carta), modifica, elimina (con *Annulla*), preferiti, **generatore** di password con indicatore di robustezza.
 - **Blocco automatico** (inattività e uscita dall'app); **appunti svuotati dopo 30 s** e marcati come sensibili; **niente screenshot** né anteprime nelle app recenti; nessuna finestra di altre app sopra la Cassaforte. Importare un archivio chiede conferma e quello sostituito resta ripristinabile.
 - **Importa / esporta / backup** con il selettore file di Android. Il file è sempre cifrato.
-- **Trasferisci tra dispositivi** (Impostazioni › Archivio): apri la stessa schermata sul PC o sull'altro telefono nella stessa rete, scegli il dispositivo e conferma lo stesso codice su tutti e due. Chi riceve decide se **aggiungere solo le novità** (tra due password diverse resta la più recente) o **sostituire tutto**.
+- **Trasferisci tra dispositivi** (dalla 1.5.0, Impostazioni › Archivio): apri la stessa schermata sul PC o sull'altro telefono nella stessa rete, scegli il dispositivo e conferma lo stesso codice su tutti e due. Chi riceve decide se **aggiungere solo le novità** (tra due password diverse resta la più recente) o **sostituire tutto**.
 - **Password dimenticata?** si riapre con la **chiave di recupero** (30 caratteri, mostrata una sola volta alla creazione).
 - **Icone dei siti**: scaricate dal sito stesso (solo HTTPS, solo indirizzi pubblici) e salvate cifrate dentro l'archivio. Si disattivano nelle Impostazioni.
 - Tema chiaro e scuro (segue il sistema), in italiano, accessibile con TalkBack.

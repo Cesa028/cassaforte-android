@@ -19,7 +19,7 @@
 - **Sovrapposizioni (tapjacking)**: da Android 12 l'app nasconde le finestre di altre app sopra di sé (`HIDE_OVERLAY_WINDOWS`); sulle versioni precedenti scarta i tocchi coperti da un'altra finestra.
 - **Effetto vetro (1.4)**: è solo grafica. La sfocatura della barra lavora su ciò che l'app ha già disegnato nella sua finestra, senza copie su disco; `FLAG_SECURE` resta invariato.
 
-## Trasferimento tra dispositivi
+## Trasferimento tra dispositivi (1.5.0)
 
 - Il dispositivo si annuncia in rete e accetta collegamenti **solo mentre la schermata «Trasferisci tra dispositivi» è aperta**, e solo da indirizzi della rete locale. In quel momento chi è nella stessa rete vede il nome del dispositivo e se ha un archivio.
 - Chiavi usa e getta (ECDH P-384) e AES-256-GCM. Il codice a 6 cifre uguale sui due schermi esclude che qualcuno sia in mezzo: **se è diverso, annulla**. Senza la conferma su tutti e due i dispositivi non parte niente.
