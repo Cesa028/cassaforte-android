@@ -24,6 +24,13 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 2. Aprilo dal telefono e consenti l'installazione da questa fonte quando Android lo chiede.
 3. Per portare l'archivio dal PC: *Ricevi da un altro dispositivo*, con il PC nella stessa rete. In alternativa copia `cassaforte.vault` sul telefono, poi *Importa l'archivio dal PC* (o Impostazioni › Archivio › Importa).
 
+**Dalla 1.4.1 o precedenti alla 1.5.0** (una volta sola): la chiave di firma è cambiata, quindi *Scarica e installa* non riesce e l'app va reinstallata. **Disinstallarla cancella l'archivio dal telefono**, quindi:
+1. Impostazioni › Archivio › *Esporta l'archivio*, in una cartella come Download, e copialo anche fuori dal telefono.
+2. Controlla che la copia si apra con la tua master password (per esempio con Cassaforte per Windows).
+3. Disinstalla Cassaforte, installa `Cassaforte-1.5.0.apk`, poi *Importa da un file*.
+
+Impronta SHA-256 del certificato di firma dalla 1.5.0: `18aa5713655dbec5ab3fc6c292b0373f21edc73ebee9983227849a4e57cc2a86`
+
 Aggiornamenti (come su Windows): a ogni apertura l'app controlla le release su GitHub (al massimo una volta ogni 5 minuti) e, se c'è una versione nuova, mostra un avviso e una **notifica**; toccandola si apre *Informazioni*, dove *Scarica e installa* scarica l'APK, verifica HTTPS, nome file atteso e SHA-256, poi passa il file all'installer di Android (che accetta solo APK firmati con la stessa chiave).
 
 ## Compatibilità con il desktop
