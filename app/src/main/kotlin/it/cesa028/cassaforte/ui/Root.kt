@@ -60,7 +60,7 @@ fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActio
         Box(Modifier.fillMaxSize().background(T.bg).pointerInput(Unit) {
             awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); model.touch() } }
         }) {
-            when (model.phase) {
+            if (model.transferStep != null) TransferScreen(model) else when (model.phase) {
                 Phase.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = T.accent) }
                 Phase.NoVault -> WelcomeScreen(model, files::importVault)
                 Phase.Locked -> UnlockScreen(model, activity, files::importVault)
@@ -92,6 +92,7 @@ fun CassaforteRoot(model: AppModel, activity: FragmentActivity, files: FileActio
             model.recoveryKeyToShow?.let { rk ->
                 RecoveryKeyDialog(rk, { copy("Chiave di recupero", it) }, { model.recoveryKeyToShow = null })
             }
+            BackHandler(enabled = model.transferStep != null) { if (model.transferStep is TransferStep.Find || model.transferStep is TransferStep.Done || model.transferStep is TransferStep.AskMaster) model.closeTransfer() else model.cancelTransfer() }
             // Dopo la chiave di recupero (se c'è), la proposta di sblocco biometrico.
             if (model.recoveryKeyToShow == null && model.phase == Phase.Unlocked) BioOfferDialog(model, activity)
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (model.onTabRoot && model.phase == Phase.Unlocked) barH + 8.dp else 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) { d ->

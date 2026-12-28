@@ -12,16 +12,17 @@ Usa lo **stesso file archivio** di [Cassaforte per Windows](https://github.com/C
 - **Carte** di credito, di debito e bancomat (dalla 1.1.0, come Cassaforte per Windows 1.6): numero, intestatario, scadenza, CVC, PIN e Key6. Dalla 1.3.0 hanno una scheda tutta loro, **Carte**, dove sono disegnate una sotto l'altra come in Wallet; nel dettaglio la carta è disegnata con il numero nascosto salvo le ultime 4 cifre, e numero, CVC, PIN e Key6 si mostrano con l'occhio. La ricerca trova nome, intestatario, banca e tipo, **mai il numero**.
 - Aggiungi (password o carta), modifica, elimina (con *Annulla*), preferiti, **generatore** di password con indicatore di robustezza.
 - **Blocco automatico** (inattività e uscita dall'app); **appunti svuotati dopo 30 s** e marcati come sensibili; **niente screenshot** né anteprime nelle app recenti; nessuna finestra di altre app sopra la Cassaforte. Importare un archivio chiede conferma e quello sostituito resta ripristinabile.
-- **Importa / esporta / backup** con il selettore file di Android. La sincronizzazione col PC è **manuale** (cavo, Bluetooth, Drive o quello che preferisci: il file è comunque cifrato).
+- **Importa / esporta / backup** con il selettore file di Android. Il file è sempre cifrato.
+- **Trasferisci tra dispositivi** (Impostazioni › Archivio): apri la stessa schermata sul PC o sull'altro telefono nella stessa rete, scegli il dispositivo e conferma lo stesso codice su tutti e due. Chi riceve decide se **aggiungere solo le novità** (tra due password diverse resta la più recente) o **sostituire tutto**.
 - **Password dimenticata?** si riapre con la **chiave di recupero** (30 caratteri, mostrata una sola volta alla creazione).
 - **Icone dei siti**: scaricate dal sito stesso (solo HTTPS, solo indirizzi pubblici) e salvate cifrate dentro l'archivio. Si disattivano nelle Impostazioni.
 - Tema chiaro e scuro (segue il sistema), in italiano, accessibile con TalkBack.
-- Nessuna analisi d'uso. Rete solo per le icone e per cercare aggiornamenti su GitHub (a ogni apertura, con notifica se c'è una versione nuova; si disattiva nelle Impostazioni).
+- Nessuna analisi d'uso. Rete solo per le icone, per il trasferimento tra dispositivi (quando lo apri tu) e per cercare aggiornamenti su GitHub (a ogni apertura, con notifica se c'è una versione nuova; si disattiva nelle Impostazioni).
 
 ## Installazione
 1. Scarica `Cassaforte-X.Y.Z.apk` dalla [pagina delle release](https://github.com/Cesa028/cassaforte-android/releases) e controlla l'impronta SHA-256 riportata accanto al file.
 2. Aprilo dal telefono e consenti l'installazione da questa fonte quando Android lo chiede.
-3. Per portare l'archivio dal PC: copia `cassaforte.vault` sul telefono, poi *Importa l'archivio dal PC* (o Impostazioni › Archivio › Importa).
+3. Per portare l'archivio dal PC: *Ricevi da un altro dispositivo*, con il PC nella stessa rete. In alternativa copia `cassaforte.vault` sul telefono, poi *Importa l'archivio dal PC* (o Impostazioni › Archivio › Importa).
 
 Aggiornamenti (come su Windows): a ogni apertura l'app controlla le release su GitHub (al massimo una volta ogni 5 minuti) e, se c'è una versione nuova, mostra un avviso e una **notifica**; toccandola si apre *Informazioni*, dove *Scarica e installa* scarica l'APK, verifica HTTPS, nome file atteso e SHA-256, poi passa il file all'installer di Android (che accetta solo APK firmati con la stessa chiave).
 

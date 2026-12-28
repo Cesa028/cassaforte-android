@@ -117,13 +117,15 @@ fun SettingsScreen(model: AppModel, activity: FragmentActivity?, files: FileActi
 
             SectionLabel("Archivio", Modifier.padding(start = 0.dp))
             Panel {
+                ActionRow("Trasferisci tra dispositivi", "Invia o ricevi l'archivio da un altro PC o telefono nella stessa rete.") { model.openTransfer() }
+                Divider()
                 ActionRow("Importa un archivio", "Dal PC o da un backup. Sostituisce quello di questo telefono.") { confirmImport = true }
                 Divider()
                 ActionRow("Esporta l'archivio", "Salva «cassaforte.vault» per portarlo sul PC.") { files.exportVault(false) }
                 Divider()
                 ActionRow("Backup con data", "Una copia cifrata con la data di oggi nel nome.") { files.exportVault(true) }
             }
-            Text("Nessun cloud: la sincronizzazione con il PC è manuale. Il file è sempre cifrato con la tua master password.", Modifier.padding(Sp.s2), color = T.muted, fontSize = 13.sp)
+            Text("Nessun cloud: l'archivio passa direttamente da un dispositivo all'altro, e solo quando lo chiedi tu. Il file è sempre cifrato con la tua master password.", Modifier.padding(Sp.s2), color = T.muted, fontSize = 13.sp)
 
             SectionLabel("Rete", Modifier.padding(start = 0.dp))
             Panel {

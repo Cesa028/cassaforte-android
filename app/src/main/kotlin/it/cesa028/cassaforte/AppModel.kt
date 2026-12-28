@@ -14,8 +14,16 @@ import it.cesa028.cassaforte.data.ClipboardGuard
 import it.cesa028.cassaforte.data.Prefs
 import it.cesa028.cassaforte.data.UpdateNotifier
 import it.cesa028.cassaforte.data.readUpTo
+import it.cesa028.cassaforte.net.Action
+import it.cesa028.cassaforte.net.Device
 import it.cesa028.cassaforte.net.Favicons
+import it.cesa028.cassaforte.net.LanAddress
+import it.cesa028.cassaforte.net.Nearby
+import it.cesa028.cassaforte.net.Protocol
+import it.cesa028.cassaforte.net.Session
 import it.cesa028.cassaforte.net.SiteUrl
+import it.cesa028.cassaforte.net.Transfer
+import it.cesa028.cassaforte.net.TransferEvents
 import it.cesa028.cassaforte.net.Updater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,6 +49,17 @@ sealed interface Screen {
 }
 
 data class Toast(val text: String, val error: Boolean = false, val action: String? = null, val onAction: (() -> Unit)? = null)
+
+/** Schermata «Trasferisci tra dispositivi». */
+sealed interface TransferStep {
+    data class Find(val error: String? = null) : TransferStep
+    data class Connecting(val name: String) : TransferStep
+    data class Compare(val session: Session, val confirmed: Boolean = false) : TransferStep
+    data class Working(val session: Session, val progress: Float = 0f) : TransferStep
+    data class Done(val peer: String) : TransferStep
+    /** Da unire, ma l'archivio ricevuto ha un'altra master password: va scritta qui. */
+    class AskMaster(val peer: String, val bytes: ByteArray, val error: String? = null, val busy: Boolean = false) : TransferStep
+}
 
 class AppModel(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
@@ -123,6 +142,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onAppStopped() {
+        closeTransfer()
         if (phase != Phase.Unlocked) return
         // Si registra sempre l'uscita: anche da una finestra esterna l'utente può premere Home e andarsene.
         backgroundSince = System.currentTimeMillis()
@@ -170,6 +190,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun lock() {
+        closeTransfer()
         bioOffer = null
         clipboard.clearNow()
         iconJob?.cancel()
@@ -337,6 +358,109 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             lock(); refreshPhase()
             toast("Archivio precedente ripristinato. Inserisci la sua master password.")
         } catch (e: Throwable) { toast(fail(e), true) } finally { busy = false }
+    }
+
+    // ---- trasferimento tra dispositivi ----
+    /** Null se la schermata è chiusa: solo quando è aperta il telefono si annuncia in rete e accetta collegamenti. */
+    var transferStep by mutableStateOf<TransferStep?>(null); private set
+    var nearbyDevices by mutableStateOf<List<Device>>(emptyList()); private set
+    var transferSelf by mutableStateOf(""); private set
+    var canSendVault by mutableStateOf(false); private set
+    /** Scelta di chi riceve, fissata quando conferma il codice: unire al proprio archivio o sostituirlo. */
+    @Volatile private var mergeReceived = false
+    private var transfer: Transfer? = null
+    private var nearby: Nearby? = null
+
+    fun openTransfer() {
+        if (transferStep != null || (phase != Phase.Unlocked && phase != Phase.NoVault)) return
+        val ctx = getApplication<Application>()
+        val name = Nearby.deviceName(ctx)
+        canSendVault = vault.exists; nearbyDevices = emptyList(); transferStep = TransferStep.Find()
+        viewModelScope.launch(Dispatchers.IO) {
+            lateinit var mine: Transfer
+            val events = object : TransferEvents {
+                // Sul thread principale, e solo se la schermata è ancora quella che ha aperto questo trasferimento.
+                private fun ui(block: () -> Unit) = viewModelScope.launch(Dispatchers.Main) { if (transfer === mine) block() }
+                override fun onCode(s: Session) { ui { touch(); transferStep = TransferStep.Compare(s) } }
+                override fun onWorking(s: Session) { ui { transferStep = TransferStep.Working(s) } }
+                override fun onProgress(fraction: Float) { ui { (transferStep as? TransferStep.Working)?.let { transferStep = it.copy(progress = fraction) } } }
+                override fun onFailed(text: String) { ui { transferStep = TransferStep.Find(text) } }
+                override fun onDone(s: Session, result: Any?) {
+                    if (s.sending) ui { transferStep = TransferStep.Done(s.peer) }
+                    else if (result is ByteArray) ui { touch(); transferStep = TransferStep.AskMaster(s.peer, result) }
+                    else viewModelScope.launch(Dispatchers.Main) { if (result is Merged) mergeApplied(s.peer, result) else transferApplied(s.peer, result == true) }
+                }
+            }
+            mine = Transfer(name, canSendVault, { vault.fileBytes() },
+                { bytes -> kotlinx.coroutines.runBlocking { mutex.withLock {
+                    // unendo, un archivio con un'altra master torna indietro com'è: la password si chiede dopo
+                    if (mergeReceived) vault.mergeWith(bytes, replacedFile) ?: bytes else vault.replaceWith(bytes, replacedFile)
+                } } }, events)
+            val ips = Protocol.localAddresses()
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                if (transferStep == null || transfer != null) { mine.close(); return@withContext }      // chiusa nel frattempo
+                transfer = mine
+                transferSelf = name + if (ips.isEmpty() || mine.port == 0) "" else " (${ips[0]}${if (mine.port == Protocol.PORT) "" else ":${mine.port}"})"
+                nearby = Nearby(ctx, name, mine.port, canSendVault) { list -> viewModelScope.launch(Dispatchers.Main) { if (transfer === mine) nearbyDevices = list } }
+            }
+        }
+    }
+
+    fun closeTransfer() {
+        val t = transfer; val n = nearby
+        transfer = null; nearby = null; transferStep = null
+        if (t != null || n != null) kotlin.concurrent.thread { n?.close(); t?.close() }
+    }
+
+    fun connectTo(addresses: List<LanAddress>, name: String, action: Action) {
+        if (transfer?.connect(addresses, name, action) == true) transferStep = TransferStep.Connecting(name)
+    }
+
+    fun confirmTransfer(merge: Boolean) {
+        val s = transferStep as? TransferStep.Compare ?: return
+        mergeReceived = merge && canSendVault && !s.session.sending
+        s.session.confirm(); transferStep = s.copy(confirmed = true)
+    }
+
+    /** «Annulla» durante un trasferimento: si torna all'elenco. */
+    fun cancelTransfer() { transfer?.cancel(); transferStep = TransferStep.Find() }
+
+    /** L'archivio ricevuto è già al suo posto: con la stessa master password l'app resta aperta e si aggiorna da sola. */
+    private fun transferApplied(peer: String, sameMaster: Boolean) {
+        hasReplaced = replacedFile.isFile
+        iconJob?.cancel()
+        if (!sameMaster) disableBio()                   // la master salvata per l'impronta non apre questo archivio
+        closeTransfer()
+        if (vault.unlocked) {
+            entries = vault.entries.toList(); hasRecovery = vault.recoveryKey != null; iconsVersion++
+            resetNav(); toast("Archivio aggiornato da $peer.")
+        } else {
+            lock(); refreshPhase()
+            toast("Archivio ricevuto da $peer. Aprilo con la sua master password.")
+        }
+    }
+
+    fun mergeReceivedWith(master: String) {
+        val step = transferStep as? TransferStep.AskMaster ?: return
+        if (step.busy || master.isEmpty()) return
+        val working = TransferStep.AskMaster(step.peer, step.bytes, busy = true)
+        transferStep = working
+        viewModelScope.launch(Dispatchers.Default) {
+            val result = runCatching { mutex.withLock { vault.mergeWith(step.bytes, replacedFile, master)!! } }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                result.onSuccess { mergeApplied(step.peer, it) }
+                    .onFailure { if (transferStep === working) transferStep = TransferStep.AskMaster(step.peer, step.bytes, fail(it)) }
+            }
+        }
+    }
+
+    private fun mergeApplied(peer: String, r: Merged) {
+        hasReplaced = replacedFile.isFile
+        closeTransfer()
+        if (!vault.unlocked) return                     // bloccato nel frattempo: si vedrà al prossimo sblocco
+        entries = vault.entries.toList(); iconsVersion++
+        resetNav(); refreshIcons()
+        toast(if (r.added + r.updated == 0) "Nessuna novità da $peer: hai già tutto." else "Novità da $peer: aggiunte ${r.added}, aggiornate ${r.updated}.")
     }
 
     fun exportVault(uri: Uri) = viewModelScope.launch(Dispatchers.Default) {

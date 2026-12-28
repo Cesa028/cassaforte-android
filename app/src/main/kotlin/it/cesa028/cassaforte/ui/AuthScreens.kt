@@ -46,8 +46,9 @@ fun WelcomeScreen(model: AppModel, onImport: () -> Unit) {
         Spacer(Modifier.height(Sp.s2))
         if (!creating) {
             PrimaryButton("Crea un nuovo archivio", { creating = true })
-            SecondaryButton("Importa l'archivio dal PC", onImport)
-            Banner("Hai già Cassaforte per Windows? Copia sul telefono il file «cassaforte.vault» e importalo: è lo stesso archivio, con la stessa master password.")
+            SecondaryButton("Ricevi da un altro dispositivo", { model.openTransfer() })
+            LinkButton("Importa da un file", onImport)
+            Banner("Hai già Cassaforte sul PC o su un altro telefono? Ricevi l'archivio attraverso la rete Wi-Fi: si apre con la stessa master password.")
         } else {
             Banner("La master password non si può recuperare: se la dimentichi serve la chiave di recupero che ti mostro subito dopo.", "warn")
             Field(pw, { pw = it }, "Master password (almeno 10 caratteri)", secret = true)

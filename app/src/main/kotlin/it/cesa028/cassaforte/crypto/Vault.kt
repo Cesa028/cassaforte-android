@@ -316,6 +316,70 @@ class Vault(val file: File) {
         Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 
+    // ---- trasferimento tra dispositivi (come vault.py) ----
+    /** L'archivio così com'è su disco (cifrato), da inviare a un altro dispositivo. */
+    @Synchronized fun fileBytes(): ByteArray = file.readBytes()
+
+    /** Chiave dati e contenuto dell'archivio ricevuto, se ha la stessa master di quello aperto qui. */
+    private fun openWithCurrentKeys(doc: JSONObject): Pair<ByteArray, Vault>? {
+        val keys = ArrayList<ByteArray>()
+        dk?.let { keys += it.copyOf() }                 // stessa chiave dati = nessun cambio di master nel frattempo
+        val m = doc.getJSONObject("wraps").getJSONObject("master")
+        val theirs = VaultFormat.checkKdf(m.getJSONObject("kdf")); val ours = VaultFormat.checkKdf(mkdf)
+        if (theirs.n == ours.n && theirs.r == ours.r && theirs.p == ours.p && theirs.salt.contentEquals(ours.salt))
+            VaultFormat.decrypt(mkek!!, VaultFormat.unb64(m.getString("nonce")), VaultFormat.unb64(m.getString("data")), VaultFormat.AAD_MASTER)?.let { keys += it }
+        for (k in keys) {
+            val probe = Vault(file)                     // a parte: se il contenuto non va bene, questo archivio resta com'è
+            try { probe.loadPayload(doc, k); return k to probe } catch (e: CorruptVault) { continue }
+        }
+        return null
+    }
+
+    /**
+     * Mette l'archivio ricevuto al posto di questo; quello vecchio finisce in [replaced]. Vero se resta aperto (stessa
+     * master password), falso se va sbloccato con la master dell'archivio ricevuto.
+     */
+    @Synchronized fun replaceWith(bytes: ByteArray, replaced: File): Boolean {
+        val doc = VaultFormat.validateFile(bytes)
+        val opened = if (unlocked) openWithCurrentKeys(doc) else null
+        if (file.isFile) Files.copy(file.toPath(), replaced.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        writeAtomically(bytes)
+        if (opened == null) { lock(); return false }
+        val (key, v) = opened
+        entries = v.entries; recoveryKey = v.recoveryKey; icons = v.icons; payloadExtra = v.payloadExtra
+        val wraps = doc.getJSONObject("wraps")
+        mwrap = wraps.getJSONObject("master"); mkdf = JSONObject(mwrap!!.getJSONObject("kdf").toString())
+        rwrap = wraps.optJSONObject("recovery"); dk = key
+        return true
+    }
+
+    /**
+     * Aggiunge a questo archivio ciò che manca da quello ricevuto e aggiorna le password cambiate dopo ([Merge]). Null se
+     * per leggerlo serve la sua master password. Master e chiave di recupero restano quelle di qui; l'archivio com'era
+     * prima finisce in [replaced].
+     */
+    @Synchronized fun mergeWith(bytes: ByteArray, replaced: File, master: String? = null): Merged? {
+        if (!unlocked) throw VaultException("Archivio bloccato.")
+        val doc = VaultFormat.validateFile(bytes)
+        val theirs = if (master == null) openWithCurrentKeys(doc)?.second ?: return null else {
+            val m = doc.getJSONObject("wraps").getJSONObject("master")
+            val kek = VaultFormat.derive(master, VaultFormat.checkKdf(m.getJSONObject("kdf")))
+            val key = try {
+                VaultFormat.decrypt(kek, VaultFormat.unb64(m.getString("nonce")), VaultFormat.unb64(m.getString("data")), VaultFormat.AAD_MASTER)
+            } finally { kek.fill(0) } ?: throw WrongPassword()
+            Vault(file).also { it.loadPayload(doc, key); key.fill(0) }
+        }
+        val (merged, result) = Merge.entries(entries, theirs.entries)
+        if (result.added == 0 && result.updated == 0) return result
+        Files.copy(file.toPath(), replaced.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val oldEntries = entries; val oldIcons = icons
+        val allIcons = JSONObject(icons.toString())
+        for (k in theirs.icons.keys()) if (allIcons.optJSONObject(k)?.optString("png").isNullOrEmpty()) allIcons.put(k, theirs.icons.get(k))
+        entries = merged; icons = allIcons
+        try { save() } catch (e: Throwable) { entries = oldEntries; icons = oldIcons; throw e }
+        return result
+    }
+
     @Synchronized fun restoreBackup() {
         Files.copy(backupFile.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
@@ -327,7 +391,8 @@ class Vault(val file: File) {
 
     @Synchronized fun update(e: Entry) {
         val i = entries.indexOfFirst { it.id == e.id }
-        if (i >= 0) entries[i] = e.copy(modified = System.currentTimeMillis() / 1000.0)
+        val now = System.currentTimeMillis() / 1000.0
+        if (i >= 0) entries[i] = e.copy(modified = now, accounts = Merge.stampEdited(entries[i], e, now))
         save()
     }
 
